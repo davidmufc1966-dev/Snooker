@@ -26,6 +26,10 @@ public readonly record struct BallState(
     Vec3 AngularVelocity,
     MotionState Motion)
 {
+    /// <summary>A ball sitting still at the given position.</summary>
+    public static BallState AtRest(Vec2 position) =>
+        new(position, Vec2.Zero, Vec3.Zero, MotionState.Stationary);
+
     /// <summary>How fast the ball is travelling, in metres per second.</summary>
     public double Speed => Velocity.Length;
 }

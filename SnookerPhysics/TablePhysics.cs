@@ -124,7 +124,7 @@ public static class TablePhysics
     /// While the ball moves with a steady acceleration, does it reach a cushion within
     /// <paramref name="window"/> seconds? If so, report when and which one (the earliest).
     /// </summary>
-    private static bool TryFindCushionHit(
+    internal static bool TryFindCushionHit(
         Table table, BallState state, Vec2 acceleration, double window, out double hitTime, out Cushion cushion)
     {
         hitTime = double.PositiveInfinity;
@@ -197,7 +197,7 @@ public static class TablePhysics
     /// rolling ball is still rolling when it comes off. Motion along the cushion and side
     /// spin are left untouched.
     /// </summary>
-    private static BallState Bounce(Table table, BallState state, Cushion cushion, out double impactSpeed)
+    internal static BallState Bounce(Table table, BallState state, Cushion cushion, out double impactSpeed)
     {
         Vec2 p = state.Position, v = state.Velocity;
         Vec3 w = state.AngularVelocity;
