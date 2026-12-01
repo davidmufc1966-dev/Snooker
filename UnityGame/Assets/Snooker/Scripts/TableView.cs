@@ -66,9 +66,9 @@ namespace SnookerUnity
             float middleGap = (float)table.MiddlePocketReach + BallRadius;
             float surround = CushionWidth + RailWidth;
 
-            Material cloth = MakeMaterial(new Color(0.16f, 0.50f, 0.30f), 0.05f);
-            Material cushion = MakeMaterial(new Color(0.11f, 0.40f, 0.24f), 0.05f);
-            Material wood = MakeMaterial(new Color(0.33f, 0.19f, 0.09f), 0.45f);
+            Material cloth = MakeMaterial(new Color(0.07f, 0.30f, 0.17f), 0.05f);
+            Material cushion = MakeMaterial(new Color(0.05f, 0.23f, 0.13f), 0.05f);
+            Material wood = MakeMaterial(new Color(0.20f, 0.10f, 0.05f), 0.45f);
             Material hole = MakeMaterial(new Color(0.02f, 0.02f, 0.02f), 0.0f);
             Material marking = MakeMaterial(new Color(0.85f, 0.90f, 0.85f), 0.0f);
 

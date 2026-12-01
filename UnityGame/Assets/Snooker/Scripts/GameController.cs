@@ -91,13 +91,17 @@ namespace SnookerUnity
             _camera.clearFlags = CameraClearFlags.SolidColor;
             _camera.backgroundColor = new Color(0.05f, 0.07f, 0.06f);
 
-            var lightObject = new GameObject("Table Light");
-            Light light = lightObject.AddComponent<Light>();
-            light.type = LightType.Directional;
-            light.intensity = 0.7f;
-            light.shadows = LightShadows.Soft;
-            lightObject.transform.rotation = Quaternion.Euler(65f, 25f, 0f);
-            RenderSettings.ambientLight = new Color(0.45f, 0.45f, 0.45f);
+            // A new Unity project already has a light in it. Only add one if it does not,
+            // otherwise the table is lit twice and looks washed out.
+            if (RenderSettings.sun == null)
+            {
+                var lightObject = new GameObject("Table Light");
+                Light light = lightObject.AddComponent<Light>();
+                light.type = LightType.Directional;
+                light.intensity = 1.0f;
+                light.shadows = LightShadows.Soft;
+                lightObject.transform.rotation = Quaternion.Euler(65f, 25f, 0f);
+            }
         }
 
         private void SetUpCueAndAimLine()
@@ -280,11 +284,11 @@ namespace SnookerUnity
             if (_frame == null) return;
             MakeStyles();
 
-            // Draw everything as if the window were 900 units tall, so it scales with the screen.
-            float scale = Screen.height / 900f;
+            // Draw everything as if the window were 720 units tall, so it scales with the screen.
+            float scale = Screen.height / 720f;
             GUI.matrix = Matrix4x4.Scale(new Vector3(scale, scale, 1f));
             float width = Screen.width / scale;
-            const float height = 900f;
+            const float height = 720f;
 
             var scoreArea = new Rect(10f, 10f, width - 20f, 60f);
             var controlArea = new Rect(10f, height - 330f, 360f, 320f);
@@ -294,13 +298,8 @@ namespace SnookerUnity
             DrawMessage(new Rect(10f, 80f, Mathf.Min(width - 230f, 820f), 84f));
             DrawControls(controlArea);
             DrawButtons(buttonArea);
-            GUI.Label(new Rect(380f, height - 40f, width - 390f, 30f),
+            GUI.Label(new Rect(380f, height - 54f, width - 390f, 48f),
                 "Drag to aim (hold Shift for fine aim)  |  Left/Right: fine aim  |  Up/Down: power  |  Scroll: zoom  |  Space: shoot  |  T: top view", _label);
-
-#if ENABLE_INPUT_SYSTEM && !ENABLE_LEGACY_INPUT_MANAGER
-            GUI.Label(new Rect(380f, height - 110f, width - 390f, 64f),
-                "If the controls do not respond: in Unity choose Edit > Project Settings > Player > Other Settings > Active Input Handling, set it to Both, and let Unity restart.", _boxed);
-#endif
 
             HandleMouseAndKeys(scoreArea, controlArea, buttonArea);
         }

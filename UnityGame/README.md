@@ -22,9 +22,14 @@ You should see the table with the balls set up for a break-off.
 
 ## If the controls do not respond
 
-Newer Unity projects switch off the simple input method this first version uses.
-Choose **Edit > Project Settings > Player > Other Settings > Active Input Handling**,
-set it to **Both**, and let Unity restart. Then press Play again.
+This should not be needed (the game has been seen working in a fresh Unity 6 project),
+but if the mouse and buttons ever do nothing, choose **Edit > Project Settings > Player >
+Other Settings > Active Input Handling**, set it to **Both**, and let Unity restart.
+
+## Tip
+
+The game is easier to see full size: click the **Play Focused** drop-down above the game
+picture, choose **Play Maximized**, then press Play.
 
 ## Controls
 
