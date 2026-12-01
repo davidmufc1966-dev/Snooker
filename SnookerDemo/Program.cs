@@ -1,13 +1,17 @@
 using SnookerPhysics;
+using SnookerRules;
 
-// Run with no extra words to see the black being potted into a corner pocket.
+// Run with no extra words to see a few shots of a frame played under the rules.
 // Add a word on the end to see the other demos:
+//     dotnet run --project SnookerDemo -- pot         (step 4: the black potted into a corner pocket)
 //     dotnet run --project SnookerDemo -- follow      (same pot with top spin: the cue ball goes in too)
 //     dotnet run --project SnookerDemo -- break       (step 3: a break-off with all 22 balls)
 //     dotnet run --project SnookerDemo -- cushions    (step 2: one ball bouncing round the table)
 //     dotnet run --project SnookerDemo -- straight    (step 1: one ball on an endless cloth)
-string mode = args.Length > 0 ? args[0] : "pot";
-if (mode == "straight")
+string mode = args.Length > 0 ? args[0] : "frame";
+if (mode == "frame")
+    ShowFrame();
+else if (mode == "straight")
     ShowStraightShot();
 else if (mode == "cushions")
     ShowCushionShot();
@@ -17,6 +21,77 @@ else if (mode == "follow")
     ShowPot(speed: 3.0, tipHeight: 0.6, "Straight pot on the black with heavy top spin, 3.00 m/s.");
 else
     ShowPot(speed: 2.0, tipHeight: -0.3, "Straight pot on the black with a little back spin, 2.00 m/s.");
+
+// The closing stages of a frame: two reds and the six colours are left, with player 1 at the table.
+static void ShowFrame()
+{
+    Table table = Table.Standard;
+    BallState[] spots = Rack.Standard(table);
+
+    // Start from a full rack, then take 13 reds off and move the last two near the top pockets.
+    var balls = (BallState[])spots.Clone();
+    var potted = new BallState(new Vec2(0, 0), Vec2.Zero, Vec3.Zero, MotionState.Potted);
+    for (int i = Rack.FirstRed; i < Rack.BallCount; i++) balls[i] = potted;
+    int redA = Rack.FirstRed, redB = Rack.FirstRed + 1;
+    balls[redA] = BallState.AtRest(new Vec2(1.5, 0.6));
+    balls[redB] = BallState.AtRest(new Vec2(1.5, -0.6));
+    balls[Rack.CueBall] = BallState.AtRest(new Vec2(1.15, 0.25));
+
+    Frame frame = Frame.Custom(table, balls, scorePlayer0: 31, scorePlayer1: 40);
+
+    Console.WriteLine("The end of a frame. Two reds and all six colours are left.");
+    PrintState(frame);
+
+    // Each line: a short note, then the shot itself.
+    Play(frame, "pot the red into the top-right pocket",
+        f => f.PlayShot(2.0, AimAt(f, redA, Pocket.TopRight), 0.0, -0.3));
+    Play(frame, "pot the black into the top-left pocket",
+        f => f.PlayShot(2.0, AimAt(f, Rack.Black, Pocket.TopLeft), 0.0, -0.3, Rack.Black));
+    Play(frame, "pot the last red into the top-left pocket",
+        f => f.PlayShot(2.0, AimAt(f, redB, Pocket.TopLeft), 0.0, -0.3));
+    Play(frame, "play the black again, but far too gently to reach it",
+        f => f.PlayShot(0.15, AimAt(f, Rack.Black, Pocket.TopRight), 0.0, 0.0, Rack.Black));
+    Play(frame, "roll the cue ball up to the yellow without potting it",
+        f => f.PlayShot(1.2, DirectionTo(f, Rack.Yellow)));
+    Play(frame, "play hard towards the yellow with top spin",
+        f => f.PlayShot(6.0, DirectionTo(f, Rack.Yellow), 0.0, 0.5));
+}
+
+static void Play(Frame frame, string intention, Func<Frame, ShotResult> shot)
+{
+    if (frame.IsOver) return;
+    Console.WriteLine();
+    Console.WriteLine($"Player {frame.CurrentPlayer + 1} tries to {intention}.");
+    ShotResult result = shot(frame);
+    Console.WriteLine("  " + result.Description);
+    PrintState(frame);
+}
+
+static void PrintState(Frame frame)
+{
+    string next = frame.IsOver
+        ? "frame over"
+        : $"Player {frame.CurrentPlayer + 1} to play, on {frame.BallOn}" + (frame.CueBallInHand ? ", cue ball in hand" : "");
+    Console.WriteLine($"  Score: Player 1 {frame.Scores[0]} - {frame.Scores[1]} Player 2.  Reds left: {frame.RedsRemaining}.  Next: {next}.");
+}
+
+// Straight from the cue ball to the middle of the given ball.
+static double DirectionTo(Frame frame, int ball)
+{
+    Vec2 cue = frame.Balls[Rack.CueBall].Position, target = frame.Balls[ball].Position;
+    return Math.Atan2(target.Z - cue.Z, target.X - cue.X);
+}
+
+// "Ghost ball" aiming: aim at the spot the cue ball must reach for the object ball to head for the pocket.
+static double AimAt(Frame frame, int ball, Pocket pocket)
+{
+    Vec2 cue = frame.Balls[Rack.CueBall].Position, target = frame.Balls[ball].Position;
+    Vec2 hole = frame.Table.PocketCentre(pocket);
+    double toPocket = Math.Atan2(hole.Z - target.Z, hole.X - target.X);
+    double ghostX = target.X - 2.0 * BallPhysics.Radius * Math.Cos(toPocket);
+    double ghostZ = target.Z - 2.0 * BallPhysics.Radius * Math.Sin(toPocket);
+    return Math.Atan2(ghostZ - cue.Z, ghostX - cue.X);
+}
 
 // The cue ball is placed half a metre behind the black, in line with the top-right pocket.
 static void ShowPot(double speed, double tipHeight, string title)
