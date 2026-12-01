@@ -327,6 +327,25 @@ public class FrameTests
         Assert.Equal(1, frame.CurrentPlayer);
     }
 
+    // ---- Trying a shot out on a copy ----
+
+    [Fact]
+    public void Clone_IsIndependentOfTheOriginal()
+    {
+        Frame frame = Frame.Start();
+        Frame copy = frame.Clone();
+
+        copy.PlayShot(0.2, Math.PI); // a foul on the copy only
+
+        Assert.Equal(new[] { 0, 4 }, copy.Scores);
+        Assert.Equal(1, copy.CurrentPlayer);
+
+        Assert.Equal(new[] { 0, 0 }, frame.Scores);
+        Assert.Equal(0, frame.CurrentPlayer);
+        Assert.True(frame.CueBallInHand);
+        Assert.Equal(Rack.Standard(Table)[Rack.CueBall].Position, frame.Balls[Rack.CueBall].Position);
+    }
+
     // ---- A long, messy frame keeps everything consistent ----
 
     [Fact]

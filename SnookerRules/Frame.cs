@@ -118,6 +118,26 @@ public sealed class Frame
         return frame;
     }
 
+    /// <summary>
+    /// An independent copy of the frame as it stands. Playing shots on the copy does not
+    /// affect the original, so it can be used to try a shot out before committing to it.
+    /// </summary>
+    public Frame Clone()
+    {
+        var copy = new Frame(Table, (BallState[])_balls.Clone())
+        {
+            CurrentPlayer = CurrentPlayer,
+            CurrentBreak = CurrentBreak,
+            BallOn = BallOn,
+            CueBallInHand = CueBallInHand,
+            IsOver = IsOver,
+            Winner = Winner,
+        };
+        copy._scores[0] = _scores[0];
+        copy._scores[1] = _scores[1];
+        return copy;
+    }
+
     // ---- Placing the cue ball ----
 
     /// <summary>True if the cue ball may be put at this position: inside the D and not touching another ball.</summary>
