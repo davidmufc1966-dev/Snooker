@@ -40,7 +40,7 @@ public static class BallPhysics
     private const double Tiny = 1e-12;
 
     // How quickly side spin dies away, in radians per second, every second.
-    private const double SideSpinDecay = 5.0 * SpinFriction * Gravity / (2.0 * Radius);
+    internal const double SideSpinDecay =5.0 * SpinFriction * Gravity / (2.0 * Radius);
 
     // ---- Striking the ball ----
 
@@ -209,10 +209,41 @@ public static class BallPhysics
     private static Vec2 ContactVelocity(Vec2 velocity, double spinX, double spinZ) =>
         new(velocity.X + Radius * spinZ, velocity.Z - Radius * spinX);
 
-    private static double FadeTowardsZero(double value, double amount) =>
+    internal static double FadeTowardsZero(double value, double amount) =>
         Math.Sign(value) * Math.Max(0.0, Math.Abs(value) - amount);
 
-    private static BallState Classify(Vec2 position, Vec2 velocity, Vec3 spin)
+    /// <summary>
+    /// Describes the stretch of motion the ball is in right now (sliding or rolling):
+    /// its steady acceleration and how long that stretch lasts if nothing interrupts it.
+    /// Returns false if the ball is not travelling. Must agree exactly with StateAt.
+    /// </summary>
+    internal static bool TryGetTravelPhase(BallState state, out Vec2 acceleration, out double duration)
+    {
+        Vec2 slip = ContactVelocity(state);
+        double slipSpeed = slip.Length;
+        if (slipSpeed > Tiny)
+        {
+            double decel = SlidingFriction * Gravity;
+            acceleration = new Vec2(-decel * slip.X / slipSpeed, -decel * slip.Z / slipSpeed);
+            duration = 2.0 * slipSpeed / (7.0 * decel);
+            return true;
+        }
+
+        double speed = state.Velocity.Length;
+        if (speed > Tiny)
+        {
+            double rollDecel = RollingResistance * Gravity;
+            acceleration = new Vec2(-rollDecel * state.Velocity.X / speed, -rollDecel * state.Velocity.Z / speed);
+            duration = speed / rollDecel;
+            return true;
+        }
+
+        acceleration = Vec2.Zero;
+        duration = 0.0;
+        return false;
+    }
+
+    internal static BallState Classify(Vec2 position, Vec2 velocity, Vec3 spin)
     {
         MotionState motion;
         if (ContactVelocity(velocity, spin.X, spin.Z).Length > Tiny) motion = MotionState.Sliding;
