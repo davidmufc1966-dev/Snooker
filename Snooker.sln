@@ -5,6 +5,10 @@ VisualStudioVersion = 17.0.31903.59
 MinimumVisualStudioVersion = 10.0.40219.1
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SnookerPhysics", "SnookerPhysics\SnookerPhysics.csproj", "{BF22EB1B-EFA2-4EBB-8CF8-C357C1BCA8FE}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SnookerPhysics.Tests", "SnookerPhysics.Tests\SnookerPhysics.Tests.csproj", "{526B09E8-C305-492E-987D-BF48EA287E33}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SnookerDemo", "SnookerDemo\SnookerDemo.csproj", "{988EEF7D-4336-4DD9-B679-CE657C76274D}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -18,5 +22,13 @@ Global
 		{BF22EB1B-EFA2-4EBB-8CF8-C357C1BCA8FE}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{BF22EB1B-EFA2-4EBB-8CF8-C357C1BCA8FE}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{BF22EB1B-EFA2-4EBB-8CF8-C357C1BCA8FE}.Release|Any CPU.Build.0 = Release|Any CPU
+		{526B09E8-C305-492E-987D-BF48EA287E33}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{526B09E8-C305-492E-987D-BF48EA287E33}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{526B09E8-C305-492E-987D-BF48EA287E33}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{526B09E8-C305-492E-987D-BF48EA287E33}.Release|Any CPU.Build.0 = Release|Any CPU
+		{988EEF7D-4336-4DD9-B679-CE657C76274D}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{988EEF7D-4336-4DD9-B679-CE657C76274D}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{988EEF7D-4336-4DD9-B679-CE657C76274D}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{988EEF7D-4336-4DD9-B679-CE657C76274D}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 EndGlobal
