@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    This is NOT part of the game. It compiles the Unity scripts against a copy of Unity's
+    programming interface, to catch typing mistakes without having to open Unity:
+        dotnet build UnityGame/CompileCheck
+    It cannot check how the game looks or behaves; only Unity itself can do that.
+  -->
+  <PropertyGroup>
+    <TargetFramework>netstandard2.1</TargetFramework>
+    <LangVersion>9</LangVersion>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <NoWarn>NU1701</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="..\Assets\Snooker\Scripts\*.cs" />
+    <PackageReference Include="Unity3D.SDK" Version="2021.1.14.1" />
+    <Reference Include="SnookerPhysics"><HintPath>..\Assets\Snooker\Plugins\SnookerPhysics.dll</HintPath></Reference>
+    <Reference Include="SnookerRules"><HintPath>..\Assets\Snooker\Plugins\SnookerRules.dll</HintPath></Reference>
+  </ItemGroup>
+
+</Project>
