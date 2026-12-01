@@ -24,6 +24,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\SnookerPhysics\SnookerPhysics.csproj" />
+    <ProjectReference Include="..\SnookerRules\SnookerRules.csproj" />
   </ItemGroup>
 
 </Project>
