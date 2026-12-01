@@ -2,8 +2,10 @@
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600&display=swap">
 <style>
-  /* Layout: the table is the page. Transport controls sit directly under it; the shot
-     list and the running commentary sit beside it on wide screens and below on narrow ones. */
+  /* Layout: the table stands upright (baulk end at the bottom, black end at the top), as
+     the pocket names assume. On wide screens it takes the left column, with the scoreboard,
+     controls and commentary in the middle and the shot lists on the right. On narrow
+     screens everything stacks: scoreboard, table, controls, lists. */
   :root {
     --bg: #eef2ec;
     --surface: #ffffff;
@@ -14,6 +16,7 @@
     --accent-fg: #ffffff;
     --mark: #f3ead8;
     --pot: #1c6b3f;
+    --foul: #a3261c;
     --font-display: "Space Grotesk", "Segoe UI", system-ui, sans-serif;
     --font-body: "Inter", "Segoe UI", system-ui, sans-serif;
   }
@@ -28,6 +31,7 @@
       --accent-fg: #1a1408;
       --mark: #2b2616;
       --pot: #6fd09a;
+      --foul: #f08a7e;
       color-scheme: dark;
     }
   }
@@ -41,6 +45,7 @@
     --accent-fg: #1a1408;
     --mark: #2b2616;
     --pot: #6fd09a;
+    --foul: #f08a7e;
     color-scheme: dark;
   }
 
@@ -67,16 +72,64 @@
   }
   header p { margin: 2px 0 0; color: var(--muted); max-width: 65ch; }
 
-  .layout { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 16px; align-items: start; }
-  @media (max-width: 900px) { .layout { grid-template-columns: minmax(0, 1fr); } }
+  .layout {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) 300px;
+    grid-template-areas: "table top side" "table controls side";
+    grid-template-rows: auto 1fr;
+    gap: 16px 20px;
+    align-items: start;
+  }
+  .area-top { grid-area: top; }
+  .area-table { grid-area: table; }
+  .area-controls { grid-area: controls; }
+  .area-side { grid-area: side; }
+  @media (max-width: 980px) {
+    .layout {
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-areas: "top" "table" "controls" "side";
+      grid-template-rows: auto;
+    }
+  }
 
-  .stage { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
-  .table-wrap { width: 100%; }
+  .stack { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+  /* The table is about 0.54 times as wide as it is tall. Keep it within the screen's height. */
+  .table-wrap { width: min(100%, 440px, calc(82vh * 0.54)); min-width: 220px; margin: 0 auto; }
+  @media (min-width: 981px) { .table-wrap { width: min(440px, calc(86vh * 0.54)); } }
   canvas { display: block; width: 100%; height: auto; border-radius: 10px; }
+
+  /* Scoreboard */
+  .score {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    gap: 12px;
+    align-items: stretch;
+    font-variant-numeric: tabular-nums;
+  }
+  .score .player {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 8px 12px;
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    background: var(--surface);
+    min-width: 0;
+  }
+  .score .player.right { flex-direction: row-reverse; }
+  .score .player .who { color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .score .player .pts { font-family: var(--font-display); font-size: 1.6rem; font-weight: 600; line-height: 1; }
+  .score .player.at-table { border-color: var(--accent); background: var(--mark); }
+  .score .player.at-table .who { color: var(--fg); font-weight: 600; }
+  .score .middle { display: flex; flex-direction: column; justify-content: center; text-align: center; font-size: 0.85rem; color: var(--muted); white-space: nowrap; }
+  .score .middle strong { color: var(--fg); font-weight: 600; }
 
   .shot-title { display: flex; flex-direction: column; gap: 2px; }
   .shot-title h2 { font-family: var(--font-display); font-size: 1.1rem; font-weight: 600; margin: 0; }
-  .shot-title p { margin: 0; color: var(--muted); max-width: 65ch; }
+  .shot-title p { margin: 0; color: var(--muted); max-width: 70ch; min-height: 3em; }
+  .shot-title p.call { color: var(--fg); }
+  .shot-title p.call.foul { color: var(--foul); font-weight: 500; }
 
   .transport { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
   .transport .scrub { flex: 1 1 220px; min-width: 0; display: flex; align-items: center; gap: 10px; }
@@ -93,19 +146,21 @@
     cursor: pointer;
   }
   button:hover { border-color: var(--accent); }
+  button:disabled { opacity: 0.45; cursor: default; border-color: var(--line); }
   button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   button.primary { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); font-weight: 600; min-width: 5.5em; }
+  button[aria-pressed="true"] { background: var(--mark); border-color: var(--accent); }
 
   .group { display: flex; gap: 4px; align-items: center; }
   .group .label { color: var(--muted); font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.06em; margin-right: 4px; }
-  .group button[aria-pressed="true"] { background: var(--mark); border-color: var(--accent); font-weight: 600; }
+  .group button[aria-pressed="true"] { font-weight: 600; }
 
   .potted { min-height: 1.5em; color: var(--muted); display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: center; }
   .potted .chip { display: inline-flex; align-items: center; gap: 6px; color: var(--fg); }
   .dot { width: 12px; height: 12px; border-radius: 50%; border: 1px solid rgba(0, 0, 0, 0.45); display: inline-block; flex: none; }
 
   .side { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
-  .side h3 {
+  .side h3, .area-controls h3 {
     font-family: var(--font-body);
     font-size: 0.8rem;
     font-weight: 600;
@@ -114,27 +169,21 @@
     color: var(--muted);
     margin: 0 0 6px;
   }
+  .side .result { margin: 0 0 6px; }
 
-  .shots { display: flex; flex-direction: column; gap: 4px; }
-  .shots button { text-align: left; padding: 8px 10px; }
-  .shots button[aria-pressed="true"] { background: var(--mark); border-color: var(--accent); }
-  .shots .name { font-weight: 600; display: block; }
-
-  .log {
+  .list {
     list-style: none;
     margin: 0;
     padding: 0;
-    max-height: 320px;
     overflow-y: auto;
     border: 1px solid var(--line);
     border-radius: 6px;
     background: var(--surface);
   }
-  .log li { border-bottom: 1px solid var(--line); }
-  .log li:last-child { border-bottom: 0; }
-  .log button {
+  .list li { border-bottom: 1px solid var(--line); }
+  .list li:last-child { border-bottom: 0; }
+  .list button {
     display: grid;
-    grid-template-columns: 4.2em minmax(0, 1fr) auto;
     gap: 8px;
     width: 100%;
     text-align: left;
@@ -142,14 +191,26 @@
     border-radius: 0;
     background: transparent;
     padding: 5px 10px;
-    color: var(--muted);
   }
-  .log button .t, .log button .v { font-variant-numeric: tabular-nums; }
-  .log button .v { font-size: 0.85em; }
-  .log li.done button { color: var(--fg); }
-  .log li.latest button { background: var(--mark); }
-  .log li.pot.done button .what { color: var(--pot); font-weight: 600; }
-  .log .empty { padding: 8px 10px; color: var(--muted); }
+  .list .empty { padding: 8px 10px; color: var(--muted); }
+
+  #frame-shots { max-height: 330px; }
+  #frame-shots button { grid-template-columns: 2em 2.2em minmax(0, 1fr); font-variant-numeric: tabular-nums; }
+  #frame-shots .n, #frame-shots .p { color: var(--muted); }
+  #frame-shots li.foul .what { color: var(--foul); }
+  #frame-shots li.scored .what { color: var(--pot); font-weight: 600; }
+  #frame-shots button[aria-pressed="true"] { background: var(--mark); }
+
+  .shots { display: flex; flex-direction: column; gap: 4px; }
+  .shots button { text-align: left; padding: 6px 10px; font-weight: 500; }
+
+  #log { max-height: 240px; }
+  #log button { grid-template-columns: 4.2em minmax(0, 1fr) auto; color: var(--muted); }
+  #log button .t, #log button .v { font-variant-numeric: tabular-nums; }
+  #log button .v { font-size: 0.85em; }
+  #log li.done button { color: var(--fg); }
+  #log li.latest button { background: var(--mark); }
+  #log li.pot.done button .what { color: var(--pot); font-weight: 600; }
 
   .note { color: var(--muted); font-size: 0.85rem; margin: 0; max-width: 65ch; }
 </style>
@@ -157,18 +218,28 @@
 <div class="page">
   <header>
     <h1>Snooker Shot Viewer</h1>
-    <p>Replays of shots worked out by the SnookerPhysics library, seen from above. The baulk end is on the left.</p>
+    <p>A frame played by two simple computer players, and some practice shots, all worked out by the SnookerPhysics and SnookerRules libraries. Seen from above, with the baulk end at the bottom and the black end at the top.</p>
   </header>
 
   <div class="layout">
-    <section class="stage" aria-label="Table">
-      <div class="shot-title">
-        <h2 id="shot-name">Loading shots</h2>
-        <p id="shot-description">One moment.</p>
+    <section class="area-top stack" aria-label="Score and current shot">
+      <div class="score" id="score" hidden>
+        <div class="player" id="p0"><span class="who">Player 1</span><span class="pts" id="p0-score">0</span></div>
+        <div class="middle"><span>Break <strong id="break">0</strong></span><span>On <strong id="ball-on">a red</strong></span></div>
+        <div class="player right" id="p1"><span class="who">Player 2</span><span class="pts" id="p1-score">0</span></div>
       </div>
 
-      <div class="table-wrap"><canvas id="table" width="1200" height="640" aria-label="Snooker table seen from above"></canvas></div>
+      <div class="shot-title">
+        <h2 id="shot-name">Loading</h2>
+        <p id="shot-description">One moment.</p>
+      </div>
+    </section>
 
+    <section class="area-table" aria-label="Table">
+      <div class="table-wrap"><canvas id="table" width="640" height="1186" aria-label="Snooker table seen from above, baulk end at the bottom"></canvas></div>
+    </section>
+
+    <section class="area-controls stack" aria-label="Playback">
       <div class="transport">
         <button id="play" class="primary" type="button">Play</button>
         <button id="restart" type="button">Restart</button>
@@ -176,6 +247,9 @@
           <input id="scrub" type="range" min="0" max="1" step="0.001" value="0" aria-label="Time in the shot">
           <span class="clock" id="clock">0.00 s</span>
         </div>
+      </div>
+
+      <div class="transport">
         <div class="group" role="group" aria-label="Playback speed">
           <span class="label">Speed</span>
           <button type="button" data-speed="0.1" aria-pressed="false">0.1×</button>
@@ -186,19 +260,31 @@
         <button id="paths" type="button" aria-pressed="true">Paths on</button>
       </div>
 
+      <div class="transport" id="frame-controls" hidden>
+        <button id="prev" type="button">Previous shot</button>
+        <button id="next" type="button">Next shot</button>
+        <button id="auto" type="button" aria-pressed="true">Keeps playing: on</button>
+      </div>
+
       <div class="potted" id="potted" aria-live="polite"></div>
+
+      <div>
+        <h3>What happens in this shot</h3>
+        <ol class="list" id="log"><li class="empty">Loading.</li></ol>
+      </div>
+      <p class="note">Speeds are in metres per second. Press Space to play or pause, and click any line to jump to that moment.</p>
     </section>
 
-    <aside class="side">
+    <aside class="area-side side">
       <div>
-        <h3>Shots</h3>
+        <h3>The frame, shot by shot</h3>
+        <p class="result" id="frame-result"></p>
+        <ol class="list" id="frame-shots"><li class="empty">Loading.</li></ol>
+      </div>
+      <div>
+        <h3>Practice shots</h3>
         <div class="shots" id="shots"></div>
       </div>
-      <div>
-        <h3>What happens</h3>
-        <ol class="log" id="log"><li class="empty">Loading.</li></ol>
-      </div>
-      <p class="note">Speeds are in metres per second. Press Space to play or pause, and click any line above to jump to that moment.</p>
     </aside>
   </div>
 </div>
@@ -216,13 +302,17 @@
   };
   var CLOTH = "#2d8a55", CLOTH_LINE = "rgba(255,255,255,0.55)", CUSHION = "#1f6b40", RAIL = "#5a3519", POCKET = "#0b0b0b";
   var RAIL_WIDTH = 0.11, CUSHION_WIDTH = 0.05;
+  var PAUSE_BETWEEN_SHOTS = 1500; // milliseconds
 
   var canvas = document.getElementById("table");
   var ctx = canvas.getContext("2d");
   var el = function (id) { return document.getElementById(id); };
 
-  var data = null, shot = null;
+  var data = null;
+  var mode = "frame", index = 0;   // which list, and which entry in it
+  var shot = null;                 // the recording being shown: duration, times, balls, events
   var time = 0, playing = false, speed = 1, showPaths = true, lastStamp = null;
+  var autoAdvance = true, advanceTimer = null;
 
   // ---- Loading ----
   var inline = document.getElementById("shot-data");
@@ -233,61 +323,110 @@
       el("shot-name").textContent = "The shots could not be loaded";
       el("shot-description").textContent = "The shot data file is missing. Create the page again with: dotnet run --project SnookerViewer";
       el("log").innerHTML = '<li class="empty">Nothing to show.</li>';
+      el("frame-shots").innerHTML = '<li class="empty">Nothing to show.</li>';
     });
   }
 
   function start(loaded) {
     data = loaded;
+
+    // The frame's shots.
+    var frameList = el("frame-shots");
+    frameList.innerHTML = "";
+    data.frame.shots.forEach(function (s, i) {
+      var li = document.createElement("li");
+      li.className = s.foul ? "foul" : (s.points > 0 ? "scored" : "");
+      var b = document.createElement("button");
+      b.type = "button";
+      b.setAttribute("aria-pressed", "false");
+      b.innerHTML = '<span class="n"></span><span class="p"></span><span class="what"></span>';
+      b.children[0].textContent = (i + 1) + ".";
+      b.children[1].textContent = "P" + (s.player + 1);
+      b.children[2].textContent = s.label;
+      b.addEventListener("click", function () { choose("frame", i, true); });
+      li.appendChild(b);
+      frameList.appendChild(li);
+    });
+    var f = data.frame;
+    el("frame-result").textContent = f.finished
+      ? "Player " + (f.winner + 1) + " wins " + Math.max(f.finalScore[0], f.finalScore[1]) + "–" + Math.min(f.finalScore[0], f.finalScore[1]) + " in " + f.shots.length + " shots."
+      : f.shots.length + " shots; the frame was stopped unfinished.";
+
+    // The practice shots.
     var list = el("shots");
     data.shots.forEach(function (s, i) {
       var b = document.createElement("button");
       b.type = "button";
       b.setAttribute("aria-pressed", "false");
-      b.innerHTML = '<span class="name"></span>';
-      b.firstChild.textContent = s.name;
-      b.addEventListener("click", function () { choose(i, true); });
+      b.textContent = s.name;
+      b.addEventListener("click", function () { choose("single", i, true); });
       list.appendChild(b);
     });
+
     window.addEventListener("resize", draw);
     var reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    choose(0, !reduce);
+    if (data.frame.shots.length > 0) choose("frame", 0, !reduce); else choose("single", 0, !reduce);
   }
 
-  function choose(index, autoplay) {
-    shot = data.shots[index];
-    Array.prototype.forEach.call(el("shots").children, function (b, i) {
-      b.setAttribute("aria-pressed", i === index ? "true" : "false");
+  function entry() { return mode === "frame" ? data.frame.shots[index] : data.shots[index]; }
+
+  function choose(newMode, newIndex, autoplay) {
+    clearTimeout(advanceTimer);
+    mode = newMode;
+    index = newIndex;
+    var e = entry();
+    shot = e.recording;
+
+    Array.prototype.forEach.call(el("frame-shots").children, function (li, i) {
+      var b = li.firstChild;
+      if (b && b.setAttribute) b.setAttribute("aria-pressed", mode === "frame" && i === index ? "true" : "false");
     });
-    el("shot-name").textContent = shot.name;
-    el("shot-description").textContent = shot.description;
+    Array.prototype.forEach.call(el("shots").children, function (b, i) {
+      b.setAttribute("aria-pressed", mode === "single" && i === index ? "true" : "false");
+    });
+
+    var inFrame = mode === "frame";
+    el("score").hidden = !inFrame;
+    el("frame-controls").hidden = !inFrame;
+    if (inFrame) {
+      el("prev").disabled = index === 0;
+      el("next").disabled = index === data.frame.shots.length - 1;
+      // Keep the current line in view inside its list without moving the page.
+      var box = el("frame-shots"), li = box.children[index];
+      var top = li.offsetTop - box.offsetTop;
+      if (top < box.scrollTop || top + li.offsetHeight > box.scrollTop + box.clientHeight) {
+        box.scrollTop = Math.max(0, top - box.clientHeight / 2);
+      }
+    }
+
     el("scrub").max = shot.duration;
 
     var log = el("log");
     log.innerHTML = "";
-    if (shot.events.length === 0) {
-      log.innerHTML = '<li class="empty">Nothing is hit in this shot.</li>';
-    }
-    shot.events.forEach(function (e) {
+    if (shot.events.length === 0) log.innerHTML = '<li class="empty">Nothing is hit in this shot.</li>';
+    shot.events.forEach(function (ev) {
       var li = document.createElement("li");
-      li.className = e.kind;
+      li.className = ev.kind;
       var b = document.createElement("button");
       b.type = "button";
       b.innerHTML = '<span class="t"></span><span class="what"></span><span class="v"></span>';
-      b.children[0].textContent = e.t.toFixed(2) + " s";
-      b.children[1].textContent = e.text;
-      b.children[2].textContent = e.speed.toFixed(2);
+      b.children[0].textContent = ev.t.toFixed(2) + " s";
+      b.children[1].textContent = ev.text;
+      b.children[2].textContent = ev.speed.toFixed(2);
       b.title = "Jump to this moment";
-      b.addEventListener("click", function () { seek(Math.max(0, e.t - 0.0005)); setPlaying(false); });
+      b.addEventListener("click", function () { setPlaying(false); seek(Math.max(0, ev.t - 0.0005)); });
       li.appendChild(b);
       log.appendChild(li);
     });
 
-    seek(0);
+    time = 0;
+    refresh();
     setPlaying(autoplay);
   }
 
   // ---- Playback ----
   function setPlaying(on) {
+    clearTimeout(advanceTimer);
     if (on && time >= shot.duration) time = 0;
     playing = on;
     lastStamp = null;
@@ -303,8 +442,19 @@
     }
     lastStamp = stamp;
     refresh();
-    if (time >= shot.duration) { setPlaying(false); return; }
+    if (time >= shot.duration) { finished(); return; }
     requestAnimationFrame(tick);
+  }
+
+  // The shot has played to its end.
+  function finished() {
+    setPlaying(false);
+    if (mode === "frame" && autoAdvance && index < data.frame.shots.length - 1) {
+      var from = index;
+      advanceTimer = setTimeout(function () {
+        if (mode === "frame" && index === from && !playing) choose("frame", from + 1, true);
+      }, PAUSE_BETWEEN_SHOTS);
+    }
   }
 
   function seek(t) {
@@ -316,14 +466,23 @@
   function refresh() {
     el("scrub").value = time;
     el("clock").textContent = time.toFixed(2) + " s / " + shot.duration.toFixed(2) + " s";
+    updateHeading();
     updateLog();
     updatePotted();
     draw();
   }
 
   el("play").addEventListener("click", function () { setPlaying(!playing); });
-  el("restart").addEventListener("click", function () { seek(0); setPlaying(true); });
+  el("restart").addEventListener("click", function () { time = 0; refresh(); setPlaying(true); });
   el("scrub").addEventListener("input", function (e) { setPlaying(false); seek(parseFloat(e.target.value)); });
+  el("prev").addEventListener("click", function () { if (index > 0) choose("frame", index - 1, true); });
+  el("next").addEventListener("click", function () { if (index < data.frame.shots.length - 1) choose("frame", index + 1, true); });
+  el("auto").addEventListener("click", function (e) {
+    autoAdvance = !autoAdvance;
+    clearTimeout(advanceTimer);
+    e.target.setAttribute("aria-pressed", autoAdvance ? "true" : "false");
+    e.target.textContent = autoAdvance ? "Keeps playing: on" : "Keeps playing: off";
+  });
   el("paths").addEventListener("click", function (e) {
     showPaths = !showPaths;
     e.target.setAttribute("aria-pressed", showPaths ? "true" : "false");
@@ -346,6 +505,34 @@
     }
   });
 
+  // ---- Heading and scoreboard ----
+  function updateHeading() {
+    var e = entry(), over = time >= shot.duration;
+    var title = el("shot-name"), text = el("shot-description");
+
+    if (mode === "single") {
+      title.textContent = e.name;
+      text.textContent = e.description;
+      text.className = "";
+      return;
+    }
+
+    title.textContent = "Shot " + (index + 1) + " of " + data.frame.shots.length;
+    // Before and during the shot: what the player is trying. Afterwards: the referee's call.
+    text.textContent = over ? e.call : e.intention + (e.inHand ? " The cue ball is in hand." : "");
+    text.className = over ? (e.foul ? "call foul" : "call") : "";
+
+    var previous = index > 0 ? data.frame.shots[index - 1] : null;
+    var breakBefore = previous && previous.player === e.player ? previous.breakAfter : 0;
+    var score = over ? e.scoreAfter : e.scoreBefore;
+    el("p0-score").textContent = score[0];
+    el("p1-score").textContent = score[1];
+    el("break").textContent = over ? e.breakAfter : breakBefore;
+    el("ball-on").textContent = e.ballOn;
+    el("p0").classList.toggle("at-table", e.player === 0);
+    el("p1").classList.toggle("at-table", e.player === 1);
+  }
+
   // ---- Commentary ----
   function updateLog() {
     var log = el("log"), latest = null;
@@ -359,7 +546,6 @@
     }
     if (latest) {
       latest.classList.add("latest");
-      // Keep the latest line in view inside the list without moving the page.
       var top = latest.offsetTop - log.offsetTop;
       if (top < log.scrollTop || top + latest.offsetHeight > log.scrollTop + log.clientHeight) {
         log.scrollTop = Math.max(0, top - log.clientHeight / 2);
@@ -369,15 +555,17 @@
     }
   }
 
+  function isGone(ball) { return ball.pottedAt !== null && ball.pottedAt !== undefined && time >= ball.pottedAt; }
+
   function updatePotted() {
     var box = el("potted");
-    var gone = shot.balls.filter(function (b) { return b.pottedAt !== null && b.pottedAt !== undefined && time >= b.pottedAt; });
-    var key = gone.map(function (b) { return b.name; }).join("|");
+    var gone = shot.balls.filter(isGone);
+    var key = mode + index + ":" + gone.map(function (b) { return b.name; }).join("|");
     if (box.getAttribute("data-key") === key) return;
     box.setAttribute("data-key", key);
     box.innerHTML = "";
-    if (gone.length === 0) { box.textContent = "Nothing potted yet."; return; }
-    box.appendChild(document.createTextNode("Potted:"));
+    if (gone.length === 0) { box.textContent = "Nothing potted in this shot yet."; return; }
+    box.appendChild(document.createTextNode("Potted in this shot:"));
     gone.forEach(function (b) {
       var chip = document.createElement("span");
       chip.className = "chip";
@@ -409,53 +597,60 @@
   }
 
   // ---- Drawing ----
+  // The table stands upright on screen: along the table (x) runs up the screen, and
+  // across the table (z) runs left to right, so the player's right is the screen's right.
   function draw() {
-    if (!data) return;
+    if (!data || !shot) return;
     var T = data.table;
     var border = RAIL_WIDTH + CUSHION_WIDTH;
-    var worldW = T.length + 2 * border, worldH = T.width + 2 * border;
+    var worldLong = T.length + 2 * border, worldWide = T.width + 2 * border;
 
-    var cssW = canvas.clientWidth || 600;
+    var cssW = canvas.clientWidth || 400;
     var ratio = Math.min(window.devicePixelRatio || 1, 2);
-    var pxW = Math.round(cssW * ratio), pxH = Math.round(cssW * worldH / worldW * ratio);
+    var pxW = Math.round(cssW * ratio), pxH = Math.round(cssW * worldLong / worldWide * ratio);
     if (canvas.width !== pxW || canvas.height !== pxH) { canvas.width = pxW; canvas.height = pxH; }
 
-    var s = pxW / worldW;
-    var X = function (x) { return (x + worldW / 2) * s; };
-    var Z = function (z) { return (z + worldH / 2) * s; };
+    var s = pxW / worldWide;
+    var X = function (x, z) { return (z + worldWide / 2) * s; };   // screen across
+    var Z = function (x, z) { return (worldLong / 2 - x) * s; };   // screen down
+    var area = function (x0, z0, x1, z1) {                         // a filled rectangle given two table corners
+      var left = Math.min(X(x0, z0), X(x1, z1)), top = Math.min(Z(x0, z0), Z(x1, z1));
+      ctx.fillRect(left, top, Math.abs(X(x1, z1) - X(x0, z0)), Math.abs(Z(x1, z1) - Z(x0, z0)));
+    };
+    var path = function (points) {
+      ctx.beginPath();
+      points.forEach(function (p, n) { if (n === 0) ctx.moveTo(X(p[0], p[1]), Z(p[0], p[1])); else ctx.lineTo(X(p[0], p[1]), Z(p[0], p[1])); });
+    };
+    var disc = function (x, z, r) { ctx.beginPath(); ctx.arc(X(x, z), Z(x, z), r, 0, Math.PI * 2); };
+
+    var L = T.length / 2, W = T.width / 2, C = CUSHION_WIDTH;
 
     // Wooden rail, cushions, cloth.
     ctx.fillStyle = RAIL;
     ctx.fillRect(0, 0, pxW, pxH);
     ctx.fillStyle = CUSHION;
-    ctx.fillRect(X(-T.length / 2 - CUSHION_WIDTH), Z(-T.width / 2 - CUSHION_WIDTH), (T.length + 2 * CUSHION_WIDTH) * s, (T.width + 2 * CUSHION_WIDTH) * s);
+    area(-L - C, -W - C, L + C, W + C);
     ctx.fillStyle = CLOTH;
-    ctx.fillRect(X(-T.length / 2), Z(-T.width / 2), T.length * s, T.width * s);
+    area(-L, -W, L, W);
 
     // Pockets: a gap in the cushion with a dark hole behind it.
     T.pockets.forEach(function (p) {
-      var reach = p.middle ? T.middleReach + T.ballRadius : T.cornerReach;
+      var sx = p.x > 0 ? 1 : -1, sz = p.z > 0 ? 1 : -1;
       ctx.fillStyle = CLOTH;
       if (p.middle) {
-        var zEdge = p.z > 0 ? T.width / 2 : -T.width / 2 - CUSHION_WIDTH;
-        ctx.fillRect(X(p.x - reach), Z(zEdge), 2 * reach * s, CUSHION_WIDTH * s);
+        var reach = T.middleReach + T.ballRadius;
+        area(p.x - reach, p.z, p.x + reach, p.z + sz * C);
       } else {
-        var sx = p.x > 0 ? 1 : -1, sz = p.z > 0 ? 1 : -1;
-        ctx.beginPath();
-        ctx.moveTo(X(p.x - sx * reach), Z(p.z));
-        ctx.lineTo(X(p.x - sx * reach), Z(p.z + sz * CUSHION_WIDTH));
-        ctx.lineTo(X(p.x + sx * CUSHION_WIDTH), Z(p.z + sz * CUSHION_WIDTH));
-        ctx.lineTo(X(p.x + sx * CUSHION_WIDTH), Z(p.z - sz * reach));
-        ctx.lineTo(X(p.x), Z(p.z - sz * reach));
-        ctx.lineTo(X(p.x), Z(p.z));
+        var r = T.cornerReach;
+        path([
+          [p.x - sx * r, p.z], [p.x - sx * r, p.z + sz * C], [p.x + sx * C, p.z + sz * C],
+          [p.x + sx * C, p.z - sz * r], [p.x, p.z - sz * r], [p.x, p.z]
+        ]);
         ctx.closePath();
         ctx.fill();
       }
-      var hx = p.x + (p.middle ? 0 : (p.x > 0 ? 0.022 : -0.022));
-      var hz = p.z + (p.z > 0 ? (p.middle ? 0.04 : 0.022) : (p.middle ? -0.04 : -0.022));
       ctx.fillStyle = POCKET;
-      ctx.beginPath();
-      ctx.arc(X(hx), Z(hz), (p.middle ? 0.048 : 0.052) * s, 0, Math.PI * 2);
+      if (p.middle) disc(p.x, p.z + sz * 0.04, 0.048 * s); else disc(p.x + sx * 0.022, p.z + sz * 0.022, 0.052 * s);
       ctx.fill();
     });
 
@@ -463,16 +658,13 @@
     ctx.strokeStyle = CLOTH_LINE;
     ctx.fillStyle = CLOTH_LINE;
     ctx.lineWidth = Math.max(1, 0.004 * s);
-    ctx.beginPath();
-    ctx.moveTo(X(T.baulkLine), Z(-T.width / 2));
-    ctx.lineTo(X(T.baulkLine), Z(T.width / 2));
+    path([[T.baulkLine, -W], [T.baulkLine, W]]);
     ctx.stroke();
     ctx.beginPath();
-    ctx.arc(X(T.baulkLine), Z(0), T.dRadius * s, Math.PI / 2, Math.PI * 1.5);
+    ctx.arc(X(T.baulkLine, 0), Z(T.baulkLine, 0), T.dRadius * s, 0, Math.PI); // the half below the line
     ctx.stroke();
     T.spots.forEach(function (p) {
-      ctx.beginPath();
-      ctx.arc(X(p[0]), Z(p[1]), Math.max(1.2, 0.006 * s), 0, Math.PI * 2);
+      disc(p[0], p[1], Math.max(1.2, 0.006 * s));
       ctx.fill();
     });
 
@@ -489,16 +681,18 @@
       shot.balls.forEach(function (ball) {
         var track = ball.track, last = track.length / 2 - 1;
         if (last < 1) return;
-        var gone = ball.pottedAt !== null && ball.pottedAt !== undefined && time >= ball.pottedAt;
         var upTo = Math.min(i, last);
         ctx.strokeStyle = ball.colour === "green" || ball.colour === "black" ? "rgba(255,255,255,0.45)" : (BALL[ball.colour] || BALL.red);
         ctx.globalAlpha = 0.6;
         ctx.beginPath();
-        ctx.moveTo(X(track[0] / 10000), Z(track[1] / 10000));
-        for (var k = 1; k <= upTo; k++) ctx.lineTo(X(track[2 * k] / 10000), Z(track[2 * k + 1] / 10000));
-        if (!gone) {
+        ctx.moveTo(X(track[0] / 10000, track[1] / 10000), Z(track[0] / 10000, track[1] / 10000));
+        for (var k = 1; k <= upTo; k++) {
+          var tx = track[2 * k] / 10000, tz = track[2 * k + 1] / 10000;
+          ctx.lineTo(X(tx, tz), Z(tx, tz));
+        }
+        if (!isGone(ball)) {
           var now = positionOf(ball, i, fraction);
-          ctx.lineTo(X(now[0]), Z(now[1]));
+          ctx.lineTo(X(now[0], now[1]), Z(now[0], now[1]));
         }
         ctx.stroke();
         ctx.globalAlpha = 1;
@@ -507,9 +701,9 @@
 
     // The balls.
     shot.balls.forEach(function (ball) {
-      if (ball.pottedAt !== null && ball.pottedAt !== undefined && time >= ball.pottedAt) return;
+      if (isGone(ball)) return;
       var p = positionOf(ball, i, fraction);
-      var cx = X(p[0]), cz = Z(p[1]);
+      var cx = X(p[0], p[1]), cz = Z(p[0], p[1]);
       ctx.fillStyle = "rgba(0,0,0,0.28)";
       ctx.beginPath();
       ctx.arc(cx + radius * 0.18, cz + radius * 0.22, radius, 0, Math.PI * 2);
