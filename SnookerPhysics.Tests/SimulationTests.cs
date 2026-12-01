@@ -28,6 +28,8 @@ public class SimulationTests
         new object[] { "two moving balls" },
         new object[] { "break-off" },
         new object[] { "hard break-off with side" },
+        new object[] { "pot the black" },
+        new object[] { "pot then in-off" },
     };
 
     private static BallState[] SetUp(string name) => name switch
@@ -58,6 +60,8 @@ public class SimulationTests
             BallState.AtRest(new Vec2(0.0, 0.1))),
         "break-off" => BreakOff(5.0, 0.0),
         "hard break-off with side" => BreakOff(9.0, 0.5),
+        "pot the black" => PocketTests.PotTheBlack(2.0, -0.3),
+        "pot then in-off" => PocketTests.PotTheBlack(3.0, 0.6),
         _ => throw new ArgumentException(name),
     };
 
@@ -84,7 +88,7 @@ public class SimulationTests
         Assert.True(double.IsFinite(restTime));
 
         foreach (BallState ball in Simulation.StateAt(Table, start, restTime + 1e-6))
-            Assert.Equal(MotionState.Stationary, ball.Motion);
+            Assert.True(ball.Motion is MotionState.Stationary or MotionState.Potted, $"Ball still {ball.Motion}");
 
         // (Fewer samples for the slowest set-ups, purely to keep the tests quick.)
         int samples = start.Length > 10 || name == "line of touching balls" ? 300 : 1500;
@@ -101,9 +105,11 @@ public class SimulationTests
 
             for (int i = 0; i < balls.Length; i++)
             {
+                if (balls[i].Motion == MotionState.Potted) continue; // potted balls are out of play
                 Assert.True(Table.Contains(balls[i].Position), $"Ball {i} left the table at t={t}");
                 for (int j = i + 1; j < balls.Length; j++)
                 {
+                    if (balls[j].Motion == MotionState.Potted) continue;
                     double distance = (balls[j].Position - balls[i].Position).Length;
                     Assert.True(distance >= Diameter - OverlapAllowance,
                         $"Balls {i} and {j} overlap by {Diameter - distance} m at t={t}");
@@ -238,18 +244,20 @@ public class SimulationTests
     [Fact]
     public void SingleBall_MatchesTheOneBallCushionCode()
     {
+        // (The one-ball code knows nothing about pockets, so compare on a table without them.)
+        Table noPockets = Table.WithoutPockets();
         BallState start = BallPhysics.Strike(6.0, 0.3, -0.2, 0.7);
         foreach (double t in new[] { 0.0, 0.3, 1.0, 2.5, 6.0, 40.0 })
         {
-            BallState expected = TablePhysics.StateAt(Table, start, t);
-            BallState actual = Simulation.StateAt(Table, Balls(start), t)[0];
+            BallState expected = TablePhysics.StateAt(noPockets, start, t);
+            BallState actual = Simulation.StateAt(noPockets, Balls(start), t)[0];
             Assert.Equal(expected.Motion, actual.Motion);
             Assert.Equal(expected.Position.X, actual.Position.X, 9);
             Assert.Equal(expected.Position.Z, actual.Position.Z, 9);
             Assert.Equal(expected.Velocity.X, actual.Velocity.X, 9);
             Assert.Equal(expected.Velocity.Z, actual.Velocity.Z, 9);
         }
-        Assert.Equal(TablePhysics.CushionHits(Table, start).Count, Simulation.Events(Table, Balls(start)).Count);
+        Assert.Equal(TablePhysics.CushionHits(noPockets, start).Count, Simulation.Events(noPockets, Balls(start)).Count);
     }
 
     // ---- The standard layout ----
