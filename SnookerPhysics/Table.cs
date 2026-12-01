@@ -3,12 +3,49 @@ namespace SnookerPhysics;
 /// <summary>
 /// The rectangle of cloth between the four cushions. Sizes are in metres.
 /// The middle of the table is position (0, 0). X runs along the length, Z across the width.
-/// There are no pockets yet.
+///
+/// There are six pockets: one at each corner and one in the middle of each long side.
+/// Each pocket is a simple circular "catch zone": a ball is potted the moment its centre
+/// comes within the pocket's radius of the pocket's centre point. A radius of zero means
+/// no pocket.
 /// </summary>
-public readonly record struct Table(double Length, double Width)
+public readonly record struct Table(
+    double Length,
+    double Width,
+    double CornerPocketRadius = 0.05,
+    double MiddlePocketRadius = 0.04)
 {
-    /// <summary>A full-size snooker table: 3.569 m by 1.778 m between the cushion faces.</summary>
+    /// <summary>A full-size snooker table: 3.569 m by 1.778 m between the cushion faces, with pockets.</summary>
     public static readonly Table Standard = new(3.569, 1.778);
+
+    /// <summary>The same table with the pockets filled in (four plain cushions).</summary>
+    public Table WithoutPockets() => this with { CornerPocketRadius = 0.0, MiddlePocketRadius = 0.0 };
+
+    /// <summary>All six pockets, in a fixed order.</summary>
+    public static readonly IReadOnlyList<Pocket> AllPockets = new[]
+    {
+        Pocket.BottomLeft, Pocket.BottomRight, Pocket.MiddleLeft,
+        Pocket.MiddleRight, Pocket.TopLeft, Pocket.TopRight,
+    };
+
+    /// <summary>
+    /// The centre point of a pocket. Corner pockets sit exactly on the corner where two
+    /// cushion faces would meet; middle pockets sit on the cushion face half-way along.
+    /// </summary>
+    public Vec2 PocketCentre(Pocket pocket) => pocket switch
+    {
+        Pocket.BottomLeft => new Vec2(-Length / 2.0, -Width / 2.0),
+        Pocket.BottomRight => new Vec2(-Length / 2.0, Width / 2.0),
+        Pocket.MiddleLeft => new Vec2(0.0, -Width / 2.0),
+        Pocket.MiddleRight => new Vec2(0.0, Width / 2.0),
+        Pocket.TopLeft => new Vec2(Length / 2.0, -Width / 2.0),
+        Pocket.TopRight => new Vec2(Length / 2.0, Width / 2.0),
+        _ => throw new ArgumentOutOfRangeException(nameof(pocket)),
+    };
+
+    /// <summary>How close (metres) a ball's centre must get to the pocket's centre to be potted.</summary>
+    public double PocketRadius(Pocket pocket) =>
+        pocket is Pocket.MiddleLeft or Pocket.MiddleRight ? MiddlePocketRadius : CornerPocketRadius;
 
     /// <summary>
     /// The furthest the CENTRE of the ball can get from the middle of the table along X.
@@ -22,6 +59,21 @@ public readonly record struct Table(double Length, double Width)
     /// <summary>True if a ball centred at this position fits on the table.</summary>
     public bool Contains(Vec2 position, double tolerance = 1e-9) =>
         Math.Abs(position.X) <= MaxX + tolerance && Math.Abs(position.Z) <= MaxZ + tolerance;
+}
+
+/// <summary>
+/// Names for the six pockets, as seen by a player standing at the baulk end (the end the
+/// cue ball starts from, negative X) and looking up the table towards the black.
+/// "Bottom" is the baulk end, "Top" is the black end. Left is negative Z, right is positive Z.
+/// </summary>
+public enum Pocket
+{
+    BottomLeft,
+    BottomRight,
+    MiddleLeft,
+    MiddleRight,
+    TopLeft,
+    TopRight,
 }
 
 /// <summary>Names for the four cushions.</summary>

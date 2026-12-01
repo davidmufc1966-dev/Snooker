@@ -1,7 +1,9 @@
 namespace SnookerPhysics;
 
 /// <summary>
-/// One ball on a table with four cushions.
+/// One ball on a table with four cushions. This is the simple single-ball version from
+/// step 2: it knows nothing about pockets or other balls. For the full game use
+/// <see cref="Simulation"/>.
 ///
 /// Between bounces the ball moves exactly as in <see cref="BallPhysics"/>. The moment it
 /// reaches a cushion is worked out by formula (solving a quadratic equation), so there is

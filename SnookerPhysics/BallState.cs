@@ -14,6 +14,9 @@ public enum MotionState
 
     /// <summary>Completely at rest: not travelling and not turning.</summary>
     Stationary,
+
+    /// <summary>In a pocket and out of play. Other balls ignore it.</summary>
+    Potted,
 }
 
 /// <summary>

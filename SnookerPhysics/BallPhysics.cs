@@ -101,6 +101,8 @@ public static class BallPhysics
         if (double.IsNaN(time) || time < 0)
             throw new ArgumentOutOfRangeException(nameof(time), "Time must be zero or more.");
 
+        if (start.Motion == MotionState.Potted) return start; // a potted ball stays potted
+
         Vec2 position = start.Position;
         Vec2 velocity = start.Velocity;
         double spinX = start.AngularVelocity.X;

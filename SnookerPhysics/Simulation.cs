@@ -1,11 +1,11 @@
 namespace SnookerPhysics;
 
 /// <summary>
-/// Any number of balls on a table with cushions, colliding with each other.
+/// Any number of balls on a table with cushions and pockets, colliding with each other.
 ///
 /// The idea: between "events" every ball moves by the exact formulas in
 /// <see cref="BallPhysics"/>. An event is a ball hitting a ball, a ball hitting a cushion,
-/// or a ball changing from sliding to rolling (or stopping). We calculate when the next
+/// a ball dropping into a pocket, or a ball changing from sliding to rolling (or stopping). We calculate when the next
 /// event happens, jump every ball straight to that moment, deal with it, and repeat.
 /// There is no stepping forward in small time slices.
 /// </summary>
@@ -81,16 +81,19 @@ public static class Simulation
     /// <summary>How long (seconds) until every ball is completely at rest, spin included.</summary>
     public static double TimeToRest(Table table, IReadOnlyList<BallState> start)
     {
-        Run(table, start, double.PositiveInfinity, null, out double travelStopTime);
+        BallState[] end = Run(table, start, double.PositiveInfinity, null, out double travelStopTime);
         double longest = travelStopTime;
-        foreach (BallState ball in start)
-            longest = Math.Max(longest, Math.Abs(ball.AngularVelocity.Y) / BallPhysics.SideSpinDecay);
+        for (int i = 0; i < end.Length; i++)
+        {
+            if (end[i].Motion == MotionState.Potted) continue; // a potted ball's spin no longer matters
+            longest = Math.Max(longest, Math.Abs(start[i].AngularVelocity.Y) / BallPhysics.SideSpinDecay);
+        }
         return longest;
     }
 
     // ---- The engine ----
 
-    private enum NextKind { TimeIsUp, PhaseEnds, Cushion, Collision }
+    private enum NextKind { TimeIsUp, PhaseEnds, Cushion, Collision, Pocket }
 
     private static BallState[] Run(
         Table table, IReadOnlyList<BallState> start, double time, List<ShotEvent>? events, out double travelStopTime)
@@ -130,6 +133,7 @@ public static class Simulation
             double nextTime = remaining;
             int ballA = -1, ballB = -1;
             Cushion cushion = default;
+            Pocket pocket = default;
 
             for (int i = 0; i < count; i++)
             {
@@ -157,6 +161,7 @@ public static class Simulation
                 for (int j = i + 1; j < count; j++)
                 {
                     if (!travelling[i] && !travelling[j]) continue;
+                    if (balls[i].Motion == MotionState.Potted || balls[j].Motion == MotionState.Potted) continue;
                     double t = CollisionTime(balls[i], acceleration[i], balls[j], acceleration[j], nextTime);
                     if (t <= nextTime)
                     {
@@ -164,6 +169,24 @@ public static class Simulation
                         kind = NextKind.Collision;
                         ballA = i;
                         ballB = j;
+                    }
+                }
+            }
+
+            // Pockets are checked last so that, if a ball reaches a pocket at the very same
+            // instant as something else, the pocket wins.
+            for (int i = 0; i < count; i++)
+            {
+                if (!travelling[i]) continue;
+                foreach (Pocket candidate in Table.AllPockets)
+                {
+                    double t = PocketTime(table, candidate, balls[i], acceleration[i], nextTime);
+                    if (t <= nextTime)
+                    {
+                        nextTime = t;
+                        kind = NextKind.Pocket;
+                        ballA = i;
+                        pocket = candidate;
                     }
                 }
             }
@@ -193,6 +216,12 @@ public static class Simulation
                     events?.Add(new ShotEvent(elapsed, ShotEventKind.BallHitsBall, ballA, ballB, null, ballSpeed));
                     break;
 
+                case NextKind.Pocket:
+                    double entrySpeed = balls[ballA].Speed;
+                    balls[ballA] = new BallState(table.PocketCentre(pocket), Vec2.Zero, Vec3.Zero, MotionState.Potted);
+                    events?.Add(new ShotEvent(elapsed, ShotEventKind.BallPotted, ballA, null, null, entrySpeed, pocket));
+                    break;
+
                 case NextKind.PhaseEnds:
                     break; // Jumping to that moment already switched the ball to its next phase.
             }
@@ -210,6 +239,7 @@ public static class Simulation
     {
         for (int i = 0; i < balls.Length; i++)
         {
+            if (balls[i].Motion == MotionState.Potted) continue;
             double spinY = BallPhysics.FadeTowardsZero(
                 start[i].AngularVelocity.Y, BallPhysics.SideSpinDecay * time);
             Vec3 w = balls[i].AngularVelocity;
@@ -225,11 +255,14 @@ public static class Simulation
 
         for (int i = 0; i < start.Count; i++)
         {
+            if (start[i].Motion == MotionState.Potted) continue; // out of play: anything goes
+
             if (!table.Contains(start[i].Position))
                 throw new ArgumentException($"Ball {i} must start on the table.", nameof(start));
 
             for (int j = i + 1; j < start.Count; j++)
             {
+                if (start[j].Motion == MotionState.Potted) continue;
                 if ((start[j].Position - start[i].Position).Length < BallDiameter - 1e-6)
                     throw new ArgumentException($"Balls {i} and {j} start overlapping.", nameof(start));
             }
@@ -293,6 +326,41 @@ public static class Simulation
         // The normal case: the balls are apart and come together.
         double crossing = Polynomial.FirstDownwardCrossing(gap, window, ContactTolerance);
         return Math.Min(best, crossing);
+    }
+
+    // ---- When does a ball reach a pocket? ----
+
+    /// <summary>
+    /// The first moment within <paramref name="window"/> seconds at which the ball's centre
+    /// enters the pocket's catch zone, or infinity if it does not.
+    /// </summary>
+    private static double PocketTime(Table table, Pocket pocket, BallState ball, Vec2 accel, double window)
+    {
+        double radius = table.PocketRadius(pocket);
+        if (!(radius > 0.0)) return double.PositiveInfinity; // no pocket here
+
+        Vec2 p = ball.Position - table.PocketCentre(pocket); // where the ball is, seen from the pocket
+        Vec2 v = ball.Velocity;
+        Vec2 a = accel * 0.5;
+
+        double outsideBy = Dot(p, p) - radius * radius;
+        if (outsideBy <= 0.0) return 0.0; // already in the catch zone
+
+        // Quick way out: too far away to get there in the time available.
+        double maxTravel = v.Length * window + accel.Length * 0.5 * window * window;
+        if (Math.Sqrt(Dot(p, p)) - radius > maxTravel) return double.PositiveInfinity;
+
+        // (distance from pocket centre) squared, minus (pocket radius) squared, as a polynomial in time.
+        double[] distance =
+        {
+            outsideBy,
+            2.0 * Dot(p, v),
+            Dot(v, v) + 2.0 * Dot(a, p),
+            2.0 * Dot(a, v),
+            Dot(a, a),
+        };
+
+        return Polynomial.FirstDownwardCrossing(distance, window, 0.0);
     }
 
     // ---- The collision itself ----
