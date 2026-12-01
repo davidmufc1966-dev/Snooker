@@ -11,6 +11,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SnookerDemo", "SnookerDemo\
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SnookerViewer", "SnookerViewer\SnookerViewer.csproj", "{5F8D6A52-7F27-4AB5-89EA-DCF5CC3B60AF}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SnookerRules", "SnookerRules\SnookerRules.csproj", "{FD40A05C-B022-4432-8764-306B7FFDA03F}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -36,5 +38,9 @@ Global
 		{5F8D6A52-7F27-4AB5-89EA-DCF5CC3B60AF}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{5F8D6A52-7F27-4AB5-89EA-DCF5CC3B60AF}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{5F8D6A52-7F27-4AB5-89EA-DCF5CC3B60AF}.Release|Any CPU.Build.0 = Release|Any CPU
+		{FD40A05C-B022-4432-8764-306B7FFDA03F}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{FD40A05C-B022-4432-8764-306B7FFDA03F}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{FD40A05C-B022-4432-8764-306B7FFDA03F}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{FD40A05C-B022-4432-8764-306B7FFDA03F}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 EndGlobal
