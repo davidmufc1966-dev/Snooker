@@ -1,0 +1,531 @@
+<title>Snooker Shot Viewer</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600&display=swap">
+<style>
+  /* Layout: the table is the page. Transport controls sit directly under it; the shot
+     list and the running commentary sit beside it on wide screens and below on narrow ones. */
+  :root {
+    --bg: #eef2ec;
+    --surface: #ffffff;
+    --fg: #16211a;
+    --muted: #56655b;
+    --line: #d3dbd2;
+    --accent: #7c5410;
+    --accent-fg: #ffffff;
+    --mark: #f3ead8;
+    --pot: #1c6b3f;
+    --font-display: "Space Grotesk", "Segoe UI", system-ui, sans-serif;
+    --font-body: "Inter", "Segoe UI", system-ui, sans-serif;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #0e1511;
+      --surface: #16201a;
+      --fg: #e7eee8;
+      --muted: #95a59b;
+      --line: #2a372f;
+      --accent: #d8a548;
+      --accent-fg: #1a1408;
+      --mark: #2b2616;
+      --pot: #6fd09a;
+      color-scheme: dark;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #0e1511;
+    --surface: #16201a;
+    --fg: #e7eee8;
+    --muted: #95a59b;
+    --line: #2a372f;
+    --accent: #d8a548;
+    --accent-fg: #1a1408;
+    --mark: #2b2616;
+    --pot: #6fd09a;
+    color-scheme: dark;
+  }
+
+  * { box-sizing: border-box; }
+  body {
+    background: var(--bg);
+    color: var(--fg);
+    font-family: var(--font-body);
+    font-size: 15px;
+    line-height: 1.5;
+    margin: 0;
+    padding-block: 20px 32px;
+    padding-left: max(16px, env(safe-area-inset-left, 0px));
+    padding-right: max(16px, env(safe-area-inset-right, 0px));
+  }
+  .page { max-width: 1180px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; }
+
+  header h1 {
+    font-family: var(--font-display);
+    font-size: 1.5rem;
+    font-weight: 600;
+    margin: 0;
+    text-wrap: balance;
+  }
+  header p { margin: 2px 0 0; color: var(--muted); max-width: 65ch; }
+
+  .layout { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 16px; align-items: start; }
+  @media (max-width: 900px) { .layout { grid-template-columns: minmax(0, 1fr); } }
+
+  .stage { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+  .table-wrap { width: 100%; }
+  canvas { display: block; width: 100%; height: auto; border-radius: 10px; }
+
+  .shot-title { display: flex; flex-direction: column; gap: 2px; }
+  .shot-title h2 { font-family: var(--font-display); font-size: 1.1rem; font-weight: 600; margin: 0; }
+  .shot-title p { margin: 0; color: var(--muted); max-width: 65ch; }
+
+  .transport { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+  .transport .scrub { flex: 1 1 220px; min-width: 0; display: flex; align-items: center; gap: 10px; }
+  input[type="range"] { flex: 1; min-width: 0; accent-color: var(--accent); }
+  .clock { font-variant-numeric: tabular-nums; color: var(--muted); white-space: nowrap; }
+
+  button {
+    font: inherit;
+    color: var(--fg);
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    padding: 6px 12px;
+    cursor: pointer;
+  }
+  button:hover { border-color: var(--accent); }
+  button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  button.primary { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); font-weight: 600; min-width: 5.5em; }
+
+  .group { display: flex; gap: 4px; align-items: center; }
+  .group .label { color: var(--muted); font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.06em; margin-right: 4px; }
+  .group button[aria-pressed="true"] { background: var(--mark); border-color: var(--accent); font-weight: 600; }
+
+  .potted { min-height: 1.5em; color: var(--muted); display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: center; }
+  .potted .chip { display: inline-flex; align-items: center; gap: 6px; color: var(--fg); }
+  .dot { width: 12px; height: 12px; border-radius: 50%; border: 1px solid rgba(0, 0, 0, 0.45); display: inline-block; flex: none; }
+
+  .side { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+  .side h3 {
+    font-family: var(--font-body);
+    font-size: 0.8rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--muted);
+    margin: 0 0 6px;
+  }
+
+  .shots { display: flex; flex-direction: column; gap: 4px; }
+  .shots button { text-align: left; padding: 8px 10px; }
+  .shots button[aria-pressed="true"] { background: var(--mark); border-color: var(--accent); }
+  .shots .name { font-weight: 600; display: block; }
+
+  .log {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    max-height: 320px;
+    overflow-y: auto;
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    background: var(--surface);
+  }
+  .log li { border-bottom: 1px solid var(--line); }
+  .log li:last-child { border-bottom: 0; }
+  .log button {
+    display: grid;
+    grid-template-columns: 4.2em minmax(0, 1fr) auto;
+    gap: 8px;
+    width: 100%;
+    text-align: left;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    padding: 5px 10px;
+    color: var(--muted);
+  }
+  .log button .t, .log button .v { font-variant-numeric: tabular-nums; }
+  .log button .v { font-size: 0.85em; }
+  .log li.done button { color: var(--fg); }
+  .log li.latest button { background: var(--mark); }
+  .log li.pot.done button .what { color: var(--pot); font-weight: 600; }
+  .log .empty { padding: 8px 10px; color: var(--muted); }
+
+  .note { color: var(--muted); font-size: 0.85rem; margin: 0; max-width: 65ch; }
+</style>
+
+<div class="page">
+  <header>
+    <h1>Snooker Shot Viewer</h1>
+    <p>Replays of shots worked out by the SnookerPhysics library, seen from above. The baulk end is on the left.</p>
+  </header>
+
+  <div class="layout">
+    <section class="stage" aria-label="Table">
+      <div class="shot-title">
+        <h2 id="shot-name">Loading shots</h2>
+        <p id="shot-description">One moment.</p>
+      </div>
+
+      <div class="table-wrap"><canvas id="table" width="1200" height="640" aria-label="Snooker table seen from above"></canvas></div>
+
+      <div class="transport">
+        <button id="play" class="primary" type="button">Play</button>
+        <button id="restart" type="button">Restart</button>
+        <div class="scrub">
+          <input id="scrub" type="range" min="0" max="1" step="0.001" value="0" aria-label="Time in the shot">
+          <span class="clock" id="clock">0.00 s</span>
+        </div>
+        <div class="group" role="group" aria-label="Playback speed">
+          <span class="label">Speed</span>
+          <button type="button" data-speed="0.1" aria-pressed="false">0.1×</button>
+          <button type="button" data-speed="0.25" aria-pressed="false">¼×</button>
+          <button type="button" data-speed="1" aria-pressed="true">1×</button>
+          <button type="button" data-speed="3" aria-pressed="false">3×</button>
+        </div>
+        <button id="paths" type="button" aria-pressed="true">Paths on</button>
+      </div>
+
+      <div class="potted" id="potted" aria-live="polite"></div>
+    </section>
+
+    <aside class="side">
+      <div>
+        <h3>Shots</h3>
+        <div class="shots" id="shots"></div>
+      </div>
+      <div>
+        <h3>What happens</h3>
+        <ol class="log" id="log"><li class="empty">Loading.</li></ol>
+      </div>
+      <p class="note">Speeds are in metres per second. Press Space to play or pause, and click any line above to jump to that moment.</p>
+    </aside>
+  </div>
+</div>
+
+<!--SHOT_DATA-->
+
+<script>
+(function () {
+  "use strict";
+
+  // The table and balls are real objects with their own colours, the same in light and dark themes.
+  var BALL = {
+    white: "#f6f2e4", red: "#b81f2b", yellow: "#e6c41f", green: "#0f6b43",
+    brown: "#7b4a22", blue: "#2458bd", pink: "#ea93ad", black: "#141414"
+  };
+  var CLOTH = "#2d8a55", CLOTH_LINE = "rgba(255,255,255,0.55)", CUSHION = "#1f6b40", RAIL = "#5a3519", POCKET = "#0b0b0b";
+  var RAIL_WIDTH = 0.11, CUSHION_WIDTH = 0.05;
+
+  var canvas = document.getElementById("table");
+  var ctx = canvas.getContext("2d");
+  var el = function (id) { return document.getElementById(id); };
+
+  var data = null, shot = null;
+  var time = 0, playing = false, speed = 1, showPaths = true, lastStamp = null;
+
+  // ---- Loading ----
+  var inline = document.getElementById("shot-data");
+  if (inline) {
+    start(JSON.parse(inline.textContent));
+  } else {
+    fetch("shots.json").then(function (r) { return r.json(); }).then(start).catch(function () {
+      el("shot-name").textContent = "The shots could not be loaded";
+      el("shot-description").textContent = "The shot data file is missing. Create the page again with: dotnet run --project SnookerViewer";
+      el("log").innerHTML = '<li class="empty">Nothing to show.</li>';
+    });
+  }
+
+  function start(loaded) {
+    data = loaded;
+    var list = el("shots");
+    data.shots.forEach(function (s, i) {
+      var b = document.createElement("button");
+      b.type = "button";
+      b.setAttribute("aria-pressed", "false");
+      b.innerHTML = '<span class="name"></span>';
+      b.firstChild.textContent = s.name;
+      b.addEventListener("click", function () { choose(i, true); });
+      list.appendChild(b);
+    });
+    window.addEventListener("resize", draw);
+    var reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    choose(0, !reduce);
+  }
+
+  function choose(index, autoplay) {
+    shot = data.shots[index];
+    Array.prototype.forEach.call(el("shots").children, function (b, i) {
+      b.setAttribute("aria-pressed", i === index ? "true" : "false");
+    });
+    el("shot-name").textContent = shot.name;
+    el("shot-description").textContent = shot.description;
+    el("scrub").max = shot.duration;
+
+    var log = el("log");
+    log.innerHTML = "";
+    if (shot.events.length === 0) {
+      log.innerHTML = '<li class="empty">Nothing is hit in this shot.</li>';
+    }
+    shot.events.forEach(function (e) {
+      var li = document.createElement("li");
+      li.className = e.kind;
+      var b = document.createElement("button");
+      b.type = "button";
+      b.innerHTML = '<span class="t"></span><span class="what"></span><span class="v"></span>';
+      b.children[0].textContent = e.t.toFixed(2) + " s";
+      b.children[1].textContent = e.text;
+      b.children[2].textContent = e.speed.toFixed(2);
+      b.title = "Jump to this moment";
+      b.addEventListener("click", function () { seek(Math.max(0, e.t - 0.0005)); setPlaying(false); });
+      li.appendChild(b);
+      log.appendChild(li);
+    });
+
+    seek(0);
+    setPlaying(autoplay);
+  }
+
+  // ---- Playback ----
+  function setPlaying(on) {
+    if (on && time >= shot.duration) time = 0;
+    playing = on;
+    lastStamp = null;
+    el("play").textContent = on ? "Pause" : (time >= shot.duration ? "Replay" : "Play");
+    if (on) requestAnimationFrame(tick);
+  }
+
+  function tick(stamp) {
+    if (!playing) return;
+    if (lastStamp !== null) {
+      var step = Math.min(0.1, (stamp - lastStamp) / 1000) * speed;
+      time = Math.min(shot.duration, time + step);
+    }
+    lastStamp = stamp;
+    refresh();
+    if (time >= shot.duration) { setPlaying(false); return; }
+    requestAnimationFrame(tick);
+  }
+
+  function seek(t) {
+    time = Math.max(0, Math.min(shot.duration, t));
+    refresh();
+    if (!playing) el("play").textContent = time >= shot.duration ? "Replay" : "Play";
+  }
+
+  function refresh() {
+    el("scrub").value = time;
+    el("clock").textContent = time.toFixed(2) + " s / " + shot.duration.toFixed(2) + " s";
+    updateLog();
+    updatePotted();
+    draw();
+  }
+
+  el("play").addEventListener("click", function () { setPlaying(!playing); });
+  el("restart").addEventListener("click", function () { seek(0); setPlaying(true); });
+  el("scrub").addEventListener("input", function (e) { setPlaying(false); seek(parseFloat(e.target.value)); });
+  el("paths").addEventListener("click", function (e) {
+    showPaths = !showPaths;
+    e.target.setAttribute("aria-pressed", showPaths ? "true" : "false");
+    e.target.textContent = showPaths ? "Paths on" : "Paths off";
+    draw();
+  });
+  Array.prototype.forEach.call(document.querySelectorAll("[data-speed]"), function (b) {
+    b.addEventListener("click", function () {
+      speed = parseFloat(b.getAttribute("data-speed"));
+      Array.prototype.forEach.call(document.querySelectorAll("[data-speed]"), function (o) {
+        o.setAttribute("aria-pressed", o === b ? "true" : "false");
+      });
+    });
+  });
+  document.addEventListener("keydown", function (e) {
+    var tag = e.target && e.target.tagName;
+    if (e.code === "Space" && tag !== "BUTTON" && tag !== "INPUT" && shot) {
+      e.preventDefault();
+      setPlaying(!playing);
+    }
+  });
+
+  // ---- Commentary ----
+  function updateLog() {
+    var log = el("log"), latest = null;
+    for (var i = 0; i < shot.events.length; i++) {
+      var li = log.children[i];
+      if (!li) break;
+      var done = shot.events[i].t <= time;
+      li.classList.toggle("done", done);
+      li.classList.remove("latest");
+      if (done) latest = li;
+    }
+    if (latest) {
+      latest.classList.add("latest");
+      // Keep the latest line in view inside the list without moving the page.
+      var top = latest.offsetTop - log.offsetTop;
+      if (top < log.scrollTop || top + latest.offsetHeight > log.scrollTop + log.clientHeight) {
+        log.scrollTop = Math.max(0, top - log.clientHeight / 2);
+      }
+    } else {
+      log.scrollTop = 0;
+    }
+  }
+
+  function updatePotted() {
+    var box = el("potted");
+    var gone = shot.balls.filter(function (b) { return b.pottedAt !== null && b.pottedAt !== undefined && time >= b.pottedAt; });
+    var key = gone.map(function (b) { return b.name; }).join("|");
+    if (box.getAttribute("data-key") === key) return;
+    box.setAttribute("data-key", key);
+    box.innerHTML = "";
+    if (gone.length === 0) { box.textContent = "Nothing potted yet."; return; }
+    box.appendChild(document.createTextNode("Potted:"));
+    gone.forEach(function (b) {
+      var chip = document.createElement("span");
+      chip.className = "chip";
+      var dot = document.createElement("span");
+      dot.className = "dot";
+      dot.style.background = BALL[b.colour] || BALL.red;
+      chip.appendChild(dot);
+      chip.appendChild(document.createTextNode(b.name));
+      box.appendChild(chip);
+    });
+  }
+
+  // ---- Where is each ball at the current time? ----
+  function frameIndex(t) {
+    var times = shot.times, lo = 0, hi = times.length - 1;
+    while (lo < hi) {
+      var mid = (lo + hi + 1) >> 1;
+      if (times[mid] <= t) lo = mid; else hi = mid - 1;
+    }
+    return lo;
+  }
+
+  function positionOf(ball, i, fraction) {
+    var track = ball.track, last = track.length / 2 - 1;
+    var a = Math.min(i, last), b = Math.min(i + 1, last);
+    var x = track[2 * a] + (track[2 * b] - track[2 * a]) * fraction;
+    var z = track[2 * a + 1] + (track[2 * b + 1] - track[2 * a + 1]) * fraction;
+    return [x / 10000, z / 10000];
+  }
+
+  // ---- Drawing ----
+  function draw() {
+    if (!data) return;
+    var T = data.table;
+    var border = RAIL_WIDTH + CUSHION_WIDTH;
+    var worldW = T.length + 2 * border, worldH = T.width + 2 * border;
+
+    var cssW = canvas.clientWidth || 600;
+    var ratio = Math.min(window.devicePixelRatio || 1, 2);
+    var pxW = Math.round(cssW * ratio), pxH = Math.round(cssW * worldH / worldW * ratio);
+    if (canvas.width !== pxW || canvas.height !== pxH) { canvas.width = pxW; canvas.height = pxH; }
+
+    var s = pxW / worldW;
+    var X = function (x) { return (x + worldW / 2) * s; };
+    var Z = function (z) { return (z + worldH / 2) * s; };
+
+    // Wooden rail, cushions, cloth.
+    ctx.fillStyle = RAIL;
+    ctx.fillRect(0, 0, pxW, pxH);
+    ctx.fillStyle = CUSHION;
+    ctx.fillRect(X(-T.length / 2 - CUSHION_WIDTH), Z(-T.width / 2 - CUSHION_WIDTH), (T.length + 2 * CUSHION_WIDTH) * s, (T.width + 2 * CUSHION_WIDTH) * s);
+    ctx.fillStyle = CLOTH;
+    ctx.fillRect(X(-T.length / 2), Z(-T.width / 2), T.length * s, T.width * s);
+
+    // Pockets: a gap in the cushion with a dark hole behind it.
+    T.pockets.forEach(function (p) {
+      var reach = p.middle ? T.middleReach + T.ballRadius : T.cornerReach;
+      ctx.fillStyle = CLOTH;
+      if (p.middle) {
+        var zEdge = p.z > 0 ? T.width / 2 : -T.width / 2 - CUSHION_WIDTH;
+        ctx.fillRect(X(p.x - reach), Z(zEdge), 2 * reach * s, CUSHION_WIDTH * s);
+      } else {
+        var sx = p.x > 0 ? 1 : -1, sz = p.z > 0 ? 1 : -1;
+        ctx.beginPath();
+        ctx.moveTo(X(p.x - sx * reach), Z(p.z));
+        ctx.lineTo(X(p.x - sx * reach), Z(p.z + sz * CUSHION_WIDTH));
+        ctx.lineTo(X(p.x + sx * CUSHION_WIDTH), Z(p.z + sz * CUSHION_WIDTH));
+        ctx.lineTo(X(p.x + sx * CUSHION_WIDTH), Z(p.z - sz * reach));
+        ctx.lineTo(X(p.x), Z(p.z - sz * reach));
+        ctx.lineTo(X(p.x), Z(p.z));
+        ctx.closePath();
+        ctx.fill();
+      }
+      var hx = p.x + (p.middle ? 0 : (p.x > 0 ? 0.022 : -0.022));
+      var hz = p.z + (p.z > 0 ? (p.middle ? 0.04 : 0.022) : (p.middle ? -0.04 : -0.022));
+      ctx.fillStyle = POCKET;
+      ctx.beginPath();
+      ctx.arc(X(hx), Z(hz), (p.middle ? 0.048 : 0.052) * s, 0, Math.PI * 2);
+      ctx.fill();
+    });
+
+    // Baulk line, the D, and the spots.
+    ctx.strokeStyle = CLOTH_LINE;
+    ctx.fillStyle = CLOTH_LINE;
+    ctx.lineWidth = Math.max(1, 0.004 * s);
+    ctx.beginPath();
+    ctx.moveTo(X(T.baulkLine), Z(-T.width / 2));
+    ctx.lineTo(X(T.baulkLine), Z(T.width / 2));
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(X(T.baulkLine), Z(0), T.dRadius * s, Math.PI / 2, Math.PI * 1.5);
+    ctx.stroke();
+    T.spots.forEach(function (p) {
+      ctx.beginPath();
+      ctx.arc(X(p[0]), Z(p[1]), Math.max(1.2, 0.006 * s), 0, Math.PI * 2);
+      ctx.fill();
+    });
+
+    var i = frameIndex(time);
+    var times = shot.times;
+    var span = i + 1 < times.length ? times[i + 1] - times[i] : 0;
+    var fraction = span > 0 ? Math.min(1, (time - times[i]) / span) : 0;
+    var radius = Math.max(2.5, T.ballRadius * s);
+
+    // Paths travelled so far.
+    if (showPaths) {
+      ctx.lineWidth = Math.max(1, 0.006 * s);
+      ctx.lineJoin = "round";
+      shot.balls.forEach(function (ball) {
+        var track = ball.track, last = track.length / 2 - 1;
+        if (last < 1) return;
+        var gone = ball.pottedAt !== null && ball.pottedAt !== undefined && time >= ball.pottedAt;
+        var upTo = Math.min(i, last);
+        ctx.strokeStyle = ball.colour === "green" || ball.colour === "black" ? "rgba(255,255,255,0.45)" : (BALL[ball.colour] || BALL.red);
+        ctx.globalAlpha = 0.6;
+        ctx.beginPath();
+        ctx.moveTo(X(track[0] / 10000), Z(track[1] / 10000));
+        for (var k = 1; k <= upTo; k++) ctx.lineTo(X(track[2 * k] / 10000), Z(track[2 * k + 1] / 10000));
+        if (!gone) {
+          var now = positionOf(ball, i, fraction);
+          ctx.lineTo(X(now[0]), Z(now[1]));
+        }
+        ctx.stroke();
+        ctx.globalAlpha = 1;
+      });
+    }
+
+    // The balls.
+    shot.balls.forEach(function (ball) {
+      if (ball.pottedAt !== null && ball.pottedAt !== undefined && time >= ball.pottedAt) return;
+      var p = positionOf(ball, i, fraction);
+      var cx = X(p[0]), cz = Z(p[1]);
+      ctx.fillStyle = "rgba(0,0,0,0.28)";
+      ctx.beginPath();
+      ctx.arc(cx + radius * 0.18, cz + radius * 0.22, radius, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = BALL[ball.colour] || BALL.red;
+      ctx.beginPath();
+      ctx.arc(cx, cz, radius, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = "rgba(0,0,0,0.5)";
+      ctx.lineWidth = Math.max(0.75, radius * 0.08);
+      ctx.stroke();
+      ctx.fillStyle = "rgba(255,255,255,0.55)";
+      ctx.beginPath();
+      ctx.arc(cx - radius * 0.32, cz - radius * 0.34, radius * 0.24, 0, Math.PI * 2);
+      ctx.fill();
+    });
+  }
+})();
+</script>
