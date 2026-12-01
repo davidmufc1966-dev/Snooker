@@ -6,10 +6,11 @@ namespace SnookerRules;
 /// <param name="Player">Who played it (0 or 1).</param>
 /// <param name="BallOn">What they were required to hit.</param>
 /// <param name="Ruling">The referee's decision.</param>
-/// <param name="StartBalls">Every ball the instant after the cue struck. Use with <see cref="Simulation.StateAt"/> to animate the shot.</param>
+/// <param name="StartBalls">Every ball the instant after the cue struck.</param>
 /// <param name="Events">Every collision, bounce and pot, in order.</param>
 /// <param name="Duration">Seconds until every ball had stopped.</param>
 /// <param name="Description">A sentence or two saying what happened, for showing to the player.</param>
+/// <param name="Playback">The recorded shot. Ask it where the balls are at any moment to animate the shot.</param>
 public sealed record ShotResult(
     int Player,
     BallOn BallOn,
@@ -17,7 +18,8 @@ public sealed record ShotResult(
     IReadOnlyList<BallState> StartBalls,
     IReadOnlyList<ShotEvent> Events,
     double Duration,
-    string Description);
+    string Description,
+    ShotPlayback Playback);
 
 /// <summary>
 /// One frame of snooker between two players (numbered 0 and 1).
@@ -200,9 +202,10 @@ public sealed class Frame
         var start = (BallState[])_balls.Clone();
         start[Rack.CueBall] = BallPhysics.Strike(speed, tipSide, tipHeight, aimAngleRadians, _balls[Rack.CueBall].Position);
 
-        IReadOnlyList<ShotEvent> events = Simulation.Events(Table, start);
-        double duration = Simulation.TimeToRest(Table, start);
-        BallState[] end = Simulation.StateAt(Table, start, duration + 1e-3);
+        ShotPlayback playback = Simulation.Record(Table, start);
+        IReadOnlyList<ShotEvent> events = playback.Events;
+        double duration = playback.Duration;
+        IReadOnlyList<BallState> end = playback.FinalBalls;
 
         // Ask the referee.
         int player = CurrentPlayer;
@@ -213,7 +216,7 @@ public sealed class Frame
         for (int i = 0; i < _balls.Length; i++) _balls[i] = Settle(end[i]);
         string description = Apply(player, ballOnBefore, ruling);
 
-        return new ShotResult(player, ballOnBefore, ruling, start, events, duration, description);
+        return new ShotResult(player, ballOnBefore, ruling, start, events, duration, description, playback);
     }
 
     private string Apply(int player, BallOn ballOnBefore, Ruling ruling)

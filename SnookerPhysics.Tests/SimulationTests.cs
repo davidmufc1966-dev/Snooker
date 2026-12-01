@@ -240,6 +240,61 @@ public class SimulationTests
         Assert.Equal(before.Sum(b => b.Velocity.X), after.Sum(b => b.Velocity.X), 4);
     }
 
+    // ---- A recorded shot (how the game animates) agrees with working it out directly ----
+    [Theory]
+    [MemberData(nameof(SetUps))]
+    public void RecordedShot_AgreesWithTheDirectAnswer_AtEveryMoment(string name)
+    {
+        BallState[] start = SetUp(name);
+        ShotPlayback playback = Simulation.Record(Table, start);
+
+        Assert.Equal(Simulation.Events(Table, start), playback.Events);
+        Assert.Equal(Simulation.TimeToRest(Table, start), playback.Duration, 9);
+        Assert.True(playback.TravelDuration <= playback.Duration);
+
+        // Sample the whole shot, including a little past the end.
+        const int samples = 400;
+        for (int s = 0; s <= samples; s++)
+        {
+            double t = (playback.Duration + 0.5) * s / samples;
+            BallState[] direct = Simulation.StateAt(Table, start, t);
+            BallState[] recorded = playback.StateAt(t);
+            for (int i = 0; i < direct.Length; i++)
+            {
+                Assert.Equal(direct[i].Motion == MotionState.Potted, recorded[i].Motion == MotionState.Potted);
+                Assert.InRange((recorded[i].Position - direct[i].Position).Length, 0.0, 1e-9);
+            }
+        }
+
+        // Nothing is travelling once the travel time is up, and the final positions match.
+        BallState[] atTravelEnd = playback.StateAt(playback.TravelDuration + 1e-6);
+        Assert.DoesNotContain(atTravelEnd, b => b.Motion is MotionState.Sliding or MotionState.Rolling);
+        for (int i = 0; i < atTravelEnd.Length; i++)
+            Assert.InRange((atTravelEnd[i].Position - playback.FinalBalls[i].Position).Length, 0.0, 1e-9);
+
+        foreach (BallState ball in playback.FinalBalls)
+            Assert.True(ball.Motion is MotionState.Stationary or MotionState.Potted);
+    }
+
+    // ---- A warning, kept as a test: do not animate a pack of balls in small steps ----
+    [Fact]
+    public void SteppingABreakOffInSmallSteps_CanScatterThePackDifferently()
+    {
+        // Restarting the calculation every sixtieth of a second introduces rounding
+        // differences in the sixteenth decimal place. A pack of touching balls magnifies
+        // those into a visibly different result. The recorded shot above avoids this.
+        BallState[] start = SetUp("break-off");
+        BallState[] expected = Simulation.StateAt(Table, start, Simulation.TimeToRest(Table, start) + 1.0);
+
+        BallState[] balls = start;
+        for (int step = 0; step < 20_000 && balls.Any(b => b.Motion is MotionState.Sliding or MotionState.Rolling); step++)
+            balls = Simulation.StateAt(Table, balls, 1.0 / 60.0);
+
+        // Still a perfectly valid shot: everything stops, nothing is lost.
+        Assert.DoesNotContain(balls, b => b.Motion is MotionState.Sliding or MotionState.Rolling);
+        Assert.Equal(expected.Length, balls.Length);
+    }
+
     // ---- One ball on its own behaves exactly as in step 2 ----
     [Fact]
     public void SingleBall_MatchesTheOneBallCushionCode()

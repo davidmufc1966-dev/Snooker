@@ -43,6 +43,31 @@ public static class Simulation
     private const int MaxSteps = 5_000_000;
 
     /// <summary>
+    /// Works a whole shot out once and keeps the result, so that you can then ask where
+    /// the balls are at any moment as often as you like. This is the right tool for
+    /// animating a shot.
+    ///
+    /// (Do not animate by calling <see cref="StateAt"/> over and over with small time
+    /// steps. A pack of touching balls is so sensitive that restarting the calculation
+    /// part-way through can change how it scatters.)
+    /// </summary>
+    public static ShotPlayback Record(Table table, IReadOnlyList<BallState> start)
+    {
+        var all = new List<ShotEvent>();
+        var snapshots = new List<(double Time, BallState[] Balls)>();
+        BallState[] end = Run(table, start, double.PositiveInfinity, all, out double travelStopTime, snapshots);
+
+        double restTime = travelStopTime;
+        for (int i = 0; i < end.Length; i++)
+        {
+            if (end[i].Motion == MotionState.Potted) continue;
+            restTime = Math.Max(restTime, Math.Abs(start[i].AngularVelocity.Y) / BallPhysics.SideSpinDecay);
+        }
+
+        return new ShotPlayback(table, start.ToArray(), snapshots, FilterEvents(all), end, travelStopTime, restTime);
+    }
+
+    /// <summary>
     /// Given every ball's state at one moment, return every ball's state
     /// <paramref name="time"/> seconds later. The result is in the same order as the input.
     /// </summary>
@@ -63,7 +88,11 @@ public static class Simulation
     {
         var all = new List<ShotEvent>();
         Run(table, start, double.PositiveInfinity, all, out _);
+        return FilterEvents(all);
+    }
 
+    private static List<ShotEvent> FilterEvents(List<ShotEvent> all)
+    {
         var events = new List<ShotEvent>();
         var alreadyMet = new HashSet<(int, int)>();
         foreach (ShotEvent e in all)
@@ -93,10 +122,11 @@ public static class Simulation
 
     // ---- The engine ----
 
-    private enum NextKind { TimeIsUp, PhaseEnds, Cushion, Collision }
+    private enum NextKind { PhaseEnds, Cushion, Collision }
 
     private static BallState[] Run(
-        Table table, IReadOnlyList<BallState> start, double time, List<ShotEvent>? events, out double travelStopTime)
+        Table table, IReadOnlyList<BallState> start, double time, List<ShotEvent>? events, out double travelStopTime,
+        List<(double Time, BallState[] Balls)>? snapshots = null)
     {
         Validate(table, start);
 
@@ -111,6 +141,9 @@ public static class Simulation
         double elapsed = 0.0;
         double remaining = time;
         travelStopTime = double.NaN;
+
+        // When recording, keep a copy of every ball each time something changes direction.
+        snapshots?.Add((0.0, (BallState[])balls.Clone()));
 
         for (int step = 0; step < MaxSteps; step++)
         {
@@ -128,9 +161,12 @@ public static class Simulation
                 break;
             }
 
-            // Find the earliest thing that happens next.
-            NextKind kind = NextKind.TimeIsUp;
-            double nextTime = remaining;
+            // Find the earliest thing that happens next. This search deliberately takes no
+            // notice of how much time was asked for, so the chain of events is worked out
+            // in exactly the same way whichever moment of the shot is wanted. (A pack of
+            // touching balls is sensitive enough for the tiniest difference to matter.)
+            NextKind kind = NextKind.PhaseEnds;
+            double nextTime = double.PositiveInfinity;
             int ballA = -1, ballB = -1;
             Cushion cushion = default;
 
@@ -172,6 +208,15 @@ public static class Simulation
                 }
             }
 
+            // If the moment asked for comes first, move the balls on to it and stop there.
+            if (nextTime > remaining)
+            {
+                if (remaining > 0)
+                    for (int i = 0; i < count; i++)
+                        balls[i] = BallPhysics.StateAt(balls[i], remaining);
+                return WithExactSideSpin(balls, start, time);
+            }
+
             // Jump every ball to that moment.
             if (nextTime > 0)
             {
@@ -184,9 +229,6 @@ public static class Simulation
             // Deal with it.
             switch (kind)
             {
-                case NextKind.TimeIsUp:
-                    return WithExactSideSpin(balls, start, time);
-
                 case NextKind.Cushion:
                     if (table.PocketAt(cushion, balls[ballA].Position) is Pocket pocket)
                     {
@@ -210,6 +252,9 @@ public static class Simulation
                 case NextKind.PhaseEnds:
                     break; // Jumping to that moment already switched the ball to its next phase.
             }
+
+            if (kind is NextKind.Cushion or NextKind.Collision)
+                snapshots?.Add((elapsed, (BallState[])balls.Clone()));
         }
 
         if (double.IsNaN(travelStopTime))
@@ -220,7 +265,7 @@ public static class Simulation
 
     // Side spin is never changed by a collision or a bounce, so work it out in one go from
     // the start of the shot. (Adding it up hop by hop would let tiny rounding errors creep in.)
-    private static BallState[] WithExactSideSpin(BallState[] balls, IReadOnlyList<BallState> start, double time)
+    internal static BallState[] WithExactSideSpin(BallState[] balls, IReadOnlyList<BallState> start, double time)
     {
         for (int i = 0; i < balls.Length; i++)
         {
