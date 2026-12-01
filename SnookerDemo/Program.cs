@@ -1,16 +1,76 @@
 using SnookerPhysics;
 
-// Run with no extra words to see a break-off shot with all 22 balls.
-// Add a word on the end to see the earlier demos:
+// Run with no extra words to see the black being potted into a corner pocket.
+// Add a word on the end to see the other demos:
+//     dotnet run --project SnookerDemo -- follow      (same pot with top spin: the cue ball goes in too)
+//     dotnet run --project SnookerDemo -- break       (step 3: a break-off with all 22 balls)
 //     dotnet run --project SnookerDemo -- cushions    (step 2: one ball bouncing round the table)
 //     dotnet run --project SnookerDemo -- straight    (step 1: one ball on an endless cloth)
-string mode = args.Length > 0 ? args[0] : "break";
+string mode = args.Length > 0 ? args[0] : "pot";
 if (mode == "straight")
     ShowStraightShot();
 else if (mode == "cushions")
     ShowCushionShot();
-else
+else if (mode == "break")
     ShowBreakOff();
+else if (mode == "follow")
+    ShowPot(speed: 3.0, tipHeight: 0.6, "Straight pot on the black with heavy top spin, 3.00 m/s.");
+else
+    ShowPot(speed: 2.0, tipHeight: -0.3, "Straight pot on the black with a little back spin, 2.00 m/s.");
+
+// The cue ball is placed half a metre behind the black, in line with the top-right pocket.
+static void ShowPot(double speed, double tipHeight, string title)
+{
+    Table table = Table.Standard;
+    BallState[] start = Rack.Standard(table);
+
+    Vec2 black = start[Rack.Black].Position;
+    Vec2 pocket = table.PocketCentre(Pocket.TopRight);
+    double angle = Math.Atan2(pocket.Z - black.Z, pocket.X - black.X);
+    var cue = new Vec2(black.X - 0.5 * Math.Cos(angle), black.Z - 0.5 * Math.Sin(angle));
+    start[Rack.CueBall] = BallPhysics.Strike(speed, 0.0, tipHeight, angle, cue);
+
+    Console.WriteLine(title);
+    PrintShot(table, start);
+}
+
+// Prints everything that happens in a shot, then where each ball that moved ended up.
+static void PrintShot(Table table, BallState[] start)
+{
+    IReadOnlyList<ShotEvent> events = Simulation.Events(table, start);
+    double restTime = Simulation.TimeToRest(table, start);
+    BallState[] end = Simulation.StateAt(table, start, restTime + 1e-6);
+
+    Console.WriteLine($"All balls at rest after {restTime:F2} s.");
+    Console.WriteLine();
+    Console.WriteLine("time (s)   what happened                              speed (m/s)");
+    foreach (ShotEvent e in events.Take(20))
+    {
+        string what = e.Kind switch
+        {
+            ShotEventKind.BallHitsBall => $"{Rack.Name(e.Ball)} hits {Rack.Name(e.OtherBall!.Value)}",
+            ShotEventKind.BallHitsCushion => $"{Rack.Name(e.Ball)} hits cushion {e.Cushion}",
+            _ => $"{Rack.Name(e.Ball)} POTTED in {e.Pocket} pocket",
+        };
+        Console.WriteLine($"{e.Time,8:F4}   {what,-42} {e.ImpactSpeed,8:F3}");
+    }
+    if (events.Count > 20) Console.WriteLine($"   ... and {events.Count - 20} more");
+
+    Console.WriteLine();
+    Console.WriteLine("Balls that moved (metres from the middle of the table):");
+    Console.WriteLine("ball         start x   start z     end x     end z   result");
+    for (int i = 0; i < end.Length; i++)
+    {
+        Vec2 a = start[i].Position, b = end[i].Position;
+        if ((b - a).Length < 0.0005) continue;
+        string result = end[i].Motion == MotionState.Potted ? "potted" : $"moved {(b - a).Length:F3} m";
+        Console.WriteLine($"{Rack.Name(i),-10}   {a.X,7:F3}   {a.Z,7:F3}   {b.X,7:F3}   {b.Z,7:F3}   {result}");
+    }
+
+    int potted = end.Count(b => b.Motion == MotionState.Potted);
+    Console.WriteLine();
+    Console.WriteLine($"{potted} ball(s) potted, {end.Length - potted} left on the table.");
+}
 
 // The opening shot of a frame: cue ball from the D into the end of the back row of reds.
 static void ShowBreakOff()
@@ -23,34 +83,8 @@ static void ShowBreakOff()
     double angle = Math.Atan2(target.Z - from.Z, target.X - from.X);
     start[Rack.CueBall] = BallPhysics.Strike(speed: 5.0, aimAngleRadians: angle, startPosition: from);
 
-    IReadOnlyList<ShotEvent> events = Simulation.Events(table, start);
-    double restTime = Simulation.TimeToRest(table, start);
-
     Console.WriteLine("Break-off: centre-ball strike at 5.00 m/s from the D into the back row of reds.");
-    Console.WriteLine($"All balls at rest after {restTime:F2} s. {events.Count} things happened:");
-    Console.WriteLine($"  {events.Count(e => e.Kind == ShotEventKind.BallHitsBall)} ball-to-ball collisions");
-    Console.WriteLine($"  {events.Count(e => e.Kind == ShotEventKind.BallHitsCushion)} cushion bounces");
-    Console.WriteLine();
-
-    Console.WriteLine("The first 15 events:");
-    Console.WriteLine("time (s)   what happened                          closing speed (m/s)");
-    foreach (ShotEvent e in events.Take(15))
-    {
-        string what = e.Kind == ShotEventKind.BallHitsBall
-            ? $"{Rack.Name(e.Ball)} hits {Rack.Name(e.OtherBall!.Value)}"
-            : $"{Rack.Name(e.Ball)} hits cushion {e.Cushion}";
-        Console.WriteLine($"{e.Time,8:F4}   {what,-38} {e.ImpactSpeed,8:F3}");
-    }
-
-    BallState[] end = Simulation.StateAt(table, start, restTime + 1e-6);
-    Console.WriteLine();
-    Console.WriteLine("Where every ball started and finished (metres from the middle of the table):");
-    Console.WriteLine("ball         start x   start z     end x     end z    moved (m)");
-    for (int i = 0; i < end.Length; i++)
-    {
-        Vec2 a = start[i].Position, b = end[i].Position;
-        Console.WriteLine($"{Rack.Name(i),-10}   {a.X,7:F3}   {a.Z,7:F3}   {b.X,7:F3}   {b.Z,7:F3}   {(b - a).Length,8:F3}");
-    }
+    PrintShot(table, start);
 }
 
 // A firm shot from the middle of the table, aimed at an angle so it visits several cushions.
