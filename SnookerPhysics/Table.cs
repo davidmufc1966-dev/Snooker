@@ -5,21 +5,23 @@ namespace SnookerPhysics;
 /// The middle of the table is position (0, 0). X runs along the length, Z across the width.
 ///
 /// There are six pockets: one at each corner and one in the middle of each long side.
-/// Each pocket is a simple circular "catch zone": a ball is potted the moment its centre
-/// comes within the pocket's radius of the pocket's centre point. A radius of zero means
-/// no pocket.
+/// Each pocket is a gap in the cushion. A ball that reaches the cushion inside a gap
+/// drops in instead of bouncing. "Reach" is how far along the cushion from the pocket's
+/// centre point the gap extends: for a corner pocket it is measured from the corner along
+/// each of the two cushions; for a middle pocket it extends that far either side of
+/// centre. A reach of zero means no pocket.
 /// </summary>
 public readonly record struct Table(
     double Length,
     double Width,
-    double CornerPocketRadius = 0.05,
-    double MiddlePocketRadius = 0.04)
+    double CornerPocketReach = 0.075,
+    double MiddlePocketReach = 0.035)
 {
     /// <summary>A full-size snooker table: 3.569 m by 1.778 m between the cushion faces, with pockets.</summary>
     public static readonly Table Standard = new(3.569, 1.778);
 
     /// <summary>The same table with the pockets filled in (four plain cushions).</summary>
-    public Table WithoutPockets() => this with { CornerPocketRadius = 0.0, MiddlePocketRadius = 0.0 };
+    public Table WithoutPockets() => this with { CornerPocketReach = 0.0, MiddlePocketReach = 0.0 };
 
     /// <summary>All six pockets, in a fixed order.</summary>
     public static readonly IReadOnlyList<Pocket> AllPockets = new[]
@@ -43,9 +45,37 @@ public readonly record struct Table(
         _ => throw new ArgumentOutOfRangeException(nameof(pocket)),
     };
 
-    /// <summary>How close (metres) a ball's centre must get to the pocket's centre to be potted.</summary>
-    public double PocketRadius(Pocket pocket) =>
-        pocket is Pocket.MiddleLeft or Pocket.MiddleRight ? MiddlePocketRadius : CornerPocketRadius;
+    /// <summary>How far along the cushion (metres) the pocket's gap extends from its centre point.</summary>
+    public double PocketReach(Pocket pocket) =>
+        pocket is Pocket.MiddleLeft or Pocket.MiddleRight ? MiddlePocketReach : CornerPocketReach;
+
+    /// <summary>
+    /// A ball has just reached the given cushion at the given position. If that spot is
+    /// inside a pocket's gap, say which pocket; otherwise return null (it will bounce).
+    /// </summary>
+    public Pocket? PocketAt(Cushion cushion, Vec2 position)
+    {
+        bool endCushion = cushion is Cushion.PlusX or Cushion.MinusX;
+
+        // How far along this cushion the ball is from the nearest corner.
+        double fromCorner = endCushion
+            ? Width / 2.0 - Math.Abs(position.Z)
+            : Length / 2.0 - Math.Abs(position.X);
+
+        if (fromCorner < CornerPocketReach)
+        {
+            bool top = endCushion ? cushion == Cushion.PlusX : position.X > 0;
+            bool right = endCushion ? position.Z > 0 : cushion == Cushion.PlusZ;
+            return top
+                ? (right ? Pocket.TopRight : Pocket.TopLeft)
+                : (right ? Pocket.BottomRight : Pocket.BottomLeft);
+        }
+
+        if (!endCushion && Math.Abs(position.X) < MiddlePocketReach)
+            return cushion == Cushion.PlusZ ? Pocket.MiddleRight : Pocket.MiddleLeft;
+
+        return null;
+    }
 
     /// <summary>
     /// The furthest the CENTRE of the ball can get from the middle of the table along X.

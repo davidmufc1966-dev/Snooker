@@ -93,7 +93,7 @@ public static class Simulation
 
     // ---- The engine ----
 
-    private enum NextKind { TimeIsUp, PhaseEnds, Cushion, Collision, Pocket }
+    private enum NextKind { TimeIsUp, PhaseEnds, Cushion, Collision }
 
     private static BallState[] Run(
         Table table, IReadOnlyList<BallState> start, double time, List<ShotEvent>? events, out double travelStopTime)
@@ -133,7 +133,6 @@ public static class Simulation
             double nextTime = remaining;
             int ballA = -1, ballB = -1;
             Cushion cushion = default;
-            Pocket pocket = default;
 
             for (int i = 0; i < count; i++)
             {
@@ -173,24 +172,6 @@ public static class Simulation
                 }
             }
 
-            // Pockets are checked last so that, if a ball reaches a pocket at the very same
-            // instant as something else, the pocket wins.
-            for (int i = 0; i < count; i++)
-            {
-                if (!travelling[i]) continue;
-                foreach (Pocket candidate in Table.AllPockets)
-                {
-                    double t = PocketTime(table, candidate, balls[i], acceleration[i], nextTime);
-                    if (t <= nextTime)
-                    {
-                        nextTime = t;
-                        kind = NextKind.Pocket;
-                        ballA = i;
-                        pocket = candidate;
-                    }
-                }
-            }
-
             // Jump every ball to that moment.
             if (nextTime > 0)
             {
@@ -207,19 +188,23 @@ public static class Simulation
                     return WithExactSideSpin(balls, start, time);
 
                 case NextKind.Cushion:
-                    balls[ballA] = TablePhysics.Bounce(table, balls[ballA], cushion, out double cushionSpeed);
-                    events?.Add(new ShotEvent(elapsed, ShotEventKind.BallHitsCushion, ballA, null, cushion, cushionSpeed));
+                    if (table.PocketAt(cushion, balls[ballA].Position) is Pocket pocket)
+                    {
+                        // The ball has arrived at a gap in the cushion: it drops into the pocket.
+                        double entrySpeed = balls[ballA].Speed;
+                        balls[ballA] = new BallState(table.PocketCentre(pocket), Vec2.Zero, Vec3.Zero, MotionState.Potted);
+                        events?.Add(new ShotEvent(elapsed, ShotEventKind.BallPotted, ballA, null, null, entrySpeed, pocket));
+                    }
+                    else
+                    {
+                        balls[ballA] = TablePhysics.Bounce(table, balls[ballA], cushion, out double cushionSpeed);
+                        events?.Add(new ShotEvent(elapsed, ShotEventKind.BallHitsCushion, ballA, null, cushion, cushionSpeed));
+                    }
                     break;
 
                 case NextKind.Collision:
                     Collide(table, ref balls[ballA], ref balls[ballB], out double ballSpeed);
                     events?.Add(new ShotEvent(elapsed, ShotEventKind.BallHitsBall, ballA, ballB, null, ballSpeed));
-                    break;
-
-                case NextKind.Pocket:
-                    double entrySpeed = balls[ballA].Speed;
-                    balls[ballA] = new BallState(table.PocketCentre(pocket), Vec2.Zero, Vec3.Zero, MotionState.Potted);
-                    events?.Add(new ShotEvent(elapsed, ShotEventKind.BallPotted, ballA, null, null, entrySpeed, pocket));
                     break;
 
                 case NextKind.PhaseEnds:
@@ -326,41 +311,6 @@ public static class Simulation
         // The normal case: the balls are apart and come together.
         double crossing = Polynomial.FirstDownwardCrossing(gap, window, ContactTolerance);
         return Math.Min(best, crossing);
-    }
-
-    // ---- When does a ball reach a pocket? ----
-
-    /// <summary>
-    /// The first moment within <paramref name="window"/> seconds at which the ball's centre
-    /// enters the pocket's catch zone, or infinity if it does not.
-    /// </summary>
-    private static double PocketTime(Table table, Pocket pocket, BallState ball, Vec2 accel, double window)
-    {
-        double radius = table.PocketRadius(pocket);
-        if (!(radius > 0.0)) return double.PositiveInfinity; // no pocket here
-
-        Vec2 p = ball.Position - table.PocketCentre(pocket); // where the ball is, seen from the pocket
-        Vec2 v = ball.Velocity;
-        Vec2 a = accel * 0.5;
-
-        double outsideBy = Dot(p, p) - radius * radius;
-        if (outsideBy <= 0.0) return 0.0; // already in the catch zone
-
-        // Quick way out: too far away to get there in the time available.
-        double maxTravel = v.Length * window + accel.Length * 0.5 * window * window;
-        if (Math.Sqrt(Dot(p, p)) - radius > maxTravel) return double.PositiveInfinity;
-
-        // (distance from pocket centre) squared, minus (pocket radius) squared, as a polynomial in time.
-        double[] distance =
-        {
-            outsideBy,
-            2.0 * Dot(p, v),
-            Dot(v, v) + 2.0 * Dot(a, p),
-            2.0 * Dot(a, v),
-            Dot(a, a),
-        };
-
-        return Polynomial.FirstDownwardCrossing(distance, window, 0.0);
     }
 
     // ---- The collision itself ----

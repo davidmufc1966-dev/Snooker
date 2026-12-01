@@ -37,7 +37,8 @@ public class PocketTests
         Assert.Equal(new Vec2(-Table.Length / 2, -Table.Width / 2), Table.PocketCentre(Pocket.BottomLeft));
         Assert.Equal(new Vec2(0, Table.Width / 2), Table.PocketCentre(Pocket.MiddleRight));
         Assert.Equal(new Vec2(0, -Table.Width / 2), Table.PocketCentre(Pocket.MiddleLeft));
-        Assert.True(Table.PocketRadius(Pocket.TopLeft) > Table.PocketRadius(Pocket.MiddleLeft));
+        Assert.True(Table.PocketReach(Pocket.TopLeft) > 0);
+        Assert.True(Table.PocketReach(Pocket.MiddleLeft) > 0);
     }
 
     // ---- A ball aimed at any pocket goes in ----
@@ -53,12 +54,8 @@ public class PocketTests
         var from = new Vec2(0.3, 0.1);
         BallState ball = BallPhysics.Strike(3.0, 0.0, 0.0, AngleTo(from, Table.PocketCentre(pocket)), from);
 
-        // From a shallow angle the ball may brush the cushion right beside a corner pocket
-        // on its way in, so allow at most one cushion touch before the pot.
         IReadOnlyList<ShotEvent> events = Simulation.Events(Table, Balls(ball));
-        Assert.InRange(events.Count, 1, 2);
-        if (events.Count == 2) Assert.Equal(ShotEventKind.BallHitsCushion, events[0].Kind);
-        ShotEvent pot = events[^1];
+        ShotEvent pot = Assert.Single(events); // straight in, nothing else happens
         Assert.Equal(ShotEventKind.BallPotted, pot.Kind);
         Assert.Equal(pocket, pot.Pocket);
         Assert.Equal(0, pot.Ball);
@@ -77,9 +74,9 @@ public class PocketTests
         Assert.Equal(pot.Time, Simulation.TimeToRest(Table, Balls(ball)), 9);
     }
 
-    // ---- The ball is potted exactly when its centre reaches the edge of the catch zone ----
+    // ---- The ball is potted exactly when it reaches the gap in the cushion ----
     [Fact]
-    public void BallIsPotted_AtTheMomentItReachesTheCatchZone()
+    public void BallIsPotted_AtTheMomentItReachesTheGapInTheCushion()
     {
         var from = new Vec2(0.0, 0.0);
         Pocket pocket = Pocket.MiddleRight;
@@ -87,9 +84,9 @@ public class PocketTests
 
         ShotEvent pot = Simulation.Events(Table, Balls(ball))[0];
 
-        // By hand: a rolling ball covering (distance to pocket centre - pocket radius).
+        // By hand: a rolling ball covering the distance from the middle of the table to the cushion.
         double decel = BallPhysics.RollingResistance * BallPhysics.Gravity;
-        double distance = Table.Width / 2 - Table.PocketRadius(pocket);
+        double distance = Table.MaxZ;
         double arrivalSpeed = Math.Sqrt(2.0 * 2.0 - 2.0 * decel * distance);
         Assert.Equal((2.0 - arrivalSpeed) / decel, pot.Time, 9);
         Assert.Equal(arrivalSpeed, pot.ImpactSpeed, 9);
@@ -104,6 +101,32 @@ public class PocketTests
         IReadOnlyList<ShotEvent> events = Simulation.Events(Table, Balls(ball));
         Assert.Equal(ShotEventKind.BallHitsCushion, events[0].Kind);
         Assert.DoesNotContain(events, e => e.Kind == ShotEventKind.BallPotted);
+    }
+
+    // ---- The edges of the gaps ----
+    [Theory]
+    [InlineData(0.030, true)]   // 3 cm from the middle pocket's centre: in
+    [InlineData(-0.030, true)]
+    [InlineData(0.040, false)]  // 4 cm: hits the cushion beside it
+    [InlineData(-0.040, false)]
+    public void MiddlePocket_TakesBallsWithinItsReach(double x, bool expectPot)
+    {
+        BallState ball = BallPhysics.Strike(2.0, 0.0, 0.0, Math.PI / 2, new Vec2(x, 0.0));
+        ShotEvent first = Simulation.Events(Table, Balls(ball))[0];
+        Assert.Equal(expectPot ? ShotEventKind.BallPotted : ShotEventKind.BallHitsCushion, first.Kind);
+        if (expectPot) Assert.Equal(Pocket.MiddleRight, first.Pocket);
+    }
+
+    [Theory]
+    [InlineData(0.070, true)]   // reaching the end cushion 7 cm from the corner: in
+    [InlineData(0.080, false)]  // 8 cm: hits the cushion beside the pocket
+    public void CornerPocket_TakesBallsWithinItsReach(double fromCorner, bool expectPot)
+    {
+        double z = Table.Width / 2 - fromCorner;
+        BallState ball = BallPhysics.Strike(2.0, 0.0, 0.0, 0.0, new Vec2(1.0, z));
+        ShotEvent first = Simulation.Events(Table, Balls(ball))[0];
+        Assert.Equal(expectPot ? ShotEventKind.BallPotted : ShotEventKind.BallHitsCushion, first.Kind);
+        if (expectPot) Assert.Equal(Pocket.TopRight, first.Pocket);
     }
 
     [Fact]
@@ -138,6 +161,7 @@ public class PocketTests
         Assert.Equal(ShotEventKind.BallHitsBall, events[0].Kind);
         Assert.Equal(Rack.CueBall, events[0].Ball);
         Assert.Equal(Rack.Black, events[0].OtherBall);
+        Assert.Equal(ShotEventKind.BallPotted, events[1].Kind); // straight in, no cushion first
 
         ShotEvent pot = Assert.Single(events, e => e.Kind == ShotEventKind.BallPotted);
         Assert.Equal(Rack.Black, pot.Ball);
