@@ -25,8 +25,8 @@ public static class Shots
     public static IReadOnlyList<ShotSetup> All() => new[]
     {
         PotTheBlack("pot-black", "Pot the black",
-            "Straight pot into the top-right corner with a little back spin. The cue ball stops short.",
-            speed: 2.0, tipHeight: -0.3),
+            "Straight pot into the top-right corner at a gentle 1.4 m/s with a little back spin.",
+            speed: 1.4, tipHeight: -0.3),
         PotTheBlack("in-off", "Follow the black in",
             "The same pot played harder with heavy top spin. The cue ball follows the black into the pocket.",
             speed: 3.0, tipHeight: 0.6),
@@ -112,7 +112,7 @@ public static class Shots
 
         return new ShotSetup("cut", "Cut into the middle",
             "An angled pot on a red into the middle pocket, aimed at the 'ghost ball' position.",
-            new[] { BallPhysics.Strike(2.0, 0.0, 0.0, angle, cue), BallState.AtRest(red) },
+            new[] { BallPhysics.Strike(1.4, 0.0, 0.0, angle, cue), BallState.AtRest(red) },
             new[] { "Cue ball", "Red" },
             new[] { "white", "red" });
     }

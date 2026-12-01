@@ -19,9 +19,9 @@ public sealed record PlannedShot(
 ///   1. For every ball it is allowed to hit and every pocket, work out the aim that
 ///      would send the ball to the pocket ("ghost ball" aiming), and throw away the
 ///      ones that are blocked or too thin a cut.
-///   2. Try the most promising few on a copy of the frame. Play the first that really
-///      does pot the ball without fouling.
-///   3. If no pot is on, hit a legal ball at a gentle pace. If even that is not
+///   2. Try the most promising few on a copy of the frame, gentlest stroke first. Play
+///      the first that really does pot the ball without fouling.
+///   3. If no pot is on, hit a legal ball just hard enough to reach it. If even that is not
 ///      possible (it is snookered), try a sweep of directions for one that is not a foul.
 ///   4. Finally add a small random aiming error, so that it sometimes misses.
 /// </summary>
@@ -29,6 +29,17 @@ public sealed class AutoPlayer
 {
     private const double Diameter = 2.0 * BallPhysics.Radius;
     private const double MaxCutDegrees = 60.0;
+
+    // The strokes tried for a pot, in order: (speed in m/s, tip height). Each speed is
+    // tried with a little back spin first (which holds the cue ball) and then plain centre.
+    private static readonly (double Speed, double Height)[] PotStrokes =
+    {
+        (0.7, -0.2), (0.7, 0.0),
+        (1.0, -0.2), (1.0, 0.0),
+        (1.4, -0.2), (1.4, 0.0),
+        (1.9, -0.2), (1.9, 0.0),
+        (2.6, -0.2), (2.6, 0.0),
+    };
 
     private uint _seed;
     private readonly double _aimErrorDegrees;
@@ -85,7 +96,8 @@ public sealed class AutoPlayer
         foreach ((_, int ball, Pocket pocket, double angle) in candidates.OrderBy(c => c.Score).Take(6))
         {
             int? nominate = SnookerBall.IsColour(ball) ? ball : null;
-            foreach ((double speed, double height) in new[] { (2.0, -0.2), (3.0, 0.0), (1.4, 0.2) })
+            // Gentlest first: a real player uses just enough pace to get the ball to the pocket.
+            foreach ((double speed, double height) in PotStrokes)
             {
                 Ruling ruling = frame.Clone().PlayShot(speed, angle, 0.0, height, nominate).Ruling;
                 if (!ruling.IsFoul && ruling.Points > 0)
@@ -107,7 +119,7 @@ public sealed class AutoPlayer
             Vec2 target = frame.Balls[ball].Position;
             double angle = Math.Atan2(target.Z - cue.Z, target.X - cue.X);
             int? nominate = SnookerBall.IsColour(ball) ? ball : null;
-            foreach (double speed in new[] { 1.5, 2.5 })
+            foreach (double speed in new[] { 0.6, 0.9, 1.3, 1.8, 2.5 }) // just hard enough to reach it
             {
                 if (!frame.Clone().PlayShot(speed, angle, 0.0, 0.0, nominate).Ruling.IsFoul)
                     return new PlannedShot(speed, angle, 0.0, nominate, $"has no pot and plays safe off the {Describe(ball)}");
@@ -121,8 +133,8 @@ public sealed class AutoPlayer
         for (int degrees = 0; degrees < 360; degrees += 5)
         {
             double angle = degrees * Math.PI / 180.0;
-            if (!frame.Clone().PlayShot(3.0, angle, 0.0, 0.0, null).Ruling.IsFoul)
-                return new PlannedShot(3.0, angle, 0.0, null, "is in trouble and tries to escape off the cushions");
+            if (!frame.Clone().PlayShot(2.2, angle, 0.0, 0.0, null).Ruling.IsFoul)
+                return new PlannedShot(2.2, angle, 0.0, null, "is in trouble and tries to escape off the cushions");
         }
         return null;
     }

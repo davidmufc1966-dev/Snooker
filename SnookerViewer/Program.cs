@@ -22,7 +22,7 @@ Table table = Table.Standard;
 // ---- A whole frame between two computer players ----
 var frameShots = new List<object>();
 Frame frame = Frame.Start(table);
-uint seedA = 100, seedB = 200;
+uint seedA = 1, seedB = 2;
 int seedArg = Array.IndexOf(args, "--seeds");
 if (seedArg >= 0 && seedArg + 2 < args.Length)
 {
